@@ -1,0 +1,85 @@
+{
+  "model_key": "qwen2_5-coder-7b-fp16",
+  "timestamp": "2026-05-06T20:59:05.968166+00:00",
+  "engine_metadata": {
+    "model_key": "qwen2_5-coder-7b-fp16",
+    "container_image": "nvcr.io/nvidia/tritonserver:25.05-trtllm-python-py3",
+    "build_timestamp": "2026-05-06T20:55:50.236287+00:00",
+    "trtllm_build_flags": [
+      "--checkpoint_dir",
+      "/workspace/trtllm/engines/qwen2_5-coder-7b-fp16/ckpt",
+      "--output_dir",
+      "/workspace/trtllm/engines/qwen2_5-coder-7b-fp16",
+      "--gemm_plugin",
+      "float16",
+      "--max_batch_size",
+      "4",
+      "--max_input_len",
+      "2048",
+      "--max_seq_len",
+      "4096"
+    ],
+    "converter_script": "/app/examples/qwen/convert_checkpoint.py",
+    "source_checkpoint": "/ai/trtllm-explore/models/qwen2_5-coder-7b-fp16",
+    "registry_snapshot": {
+      "hf_repo": "Qwen/Qwen2.5-Coder-7B-Instruct",
+      "gated": false,
+      "architecture": "qwen",
+      "dtype": "float16",
+      "quant": "none",
+      "max_batch_size": 4,
+      "max_input_len": 2048,
+      "max_seq_len": 4096,
+      "expected_vram_gb": 14,
+      "capabilities": [
+        "chat",
+        "code"
+      ]
+    }
+  },
+  "prompts": [
+    {
+      "prompt": "What is the capital of France?",
+      "response": " The capital of France is Paris.",
+      "response_time_ms": 203.23,
+      "token_count": 6,
+      "tokens_per_second": 29.52
+    },
+    {
+      "prompt": "Explain the difference between TCP and UDP in two sentences.",
+      "response": " TCP is a connection-oriented protocol that ensures reliable delivery of data packets, while UDP is a connectionless protocol that provides fast, but unreliable, delivery of data packets.",
+      "response_time_ms": 327.98,
+      "token_count": 27,
+      "tokens_per_second": 82.32
+    },
+    {
+      "prompt": "Write a Python function that calculates the factorial of a number using recursion.",
+      "response": " The function should take an integer as input and return the factorial of that number. If the input is not a non-negative integer, the function should raise a ValueError.\n\n```python\ndef factorial(n):\n    \"\"\"\n    Calculate the factorial of a number using recursion.\n    \n    Args:\n    n (int): The number to calculate the factorial of.\n    \n    Returns:\n    int: The factorial of the number.\n    \n    Raises:\n    ValueError: If the input is not a non-negative integer.\n    \"\"\"\n    # Check if the input is a non-negative integer\n    if not isinstance(n, int) or n < 0:\n        raise ValueError(\"Input must be a non-negative integer\")\n    \n    # Base case: factorial of 0 or 1 is 1\n    if n == 0 or n == 1:\n        return 1\n    \n    # Recursive case: n * factorial of (n-1)\n    return n * factorial(n - 1)\n\n# Example usage\ntry:\n    print(factorial(5))  # Output: 120\n    print(factorial(0))  # Output: 1\n    print(factorial(-1)) # This will raise an error\nexcept ValueError as e:\n    print(e)\n```\n\nIn this solution, the `factorial` function is defined to calculate the factorial of a number using recursion. It includes a check to ensure the input is a non-negative integer, raising a `ValueError` if the input is invalid. The function uses a base case for when `n` is 0 or 1, and a recursive case that multiplies `n` by the factorial of `n-1`. The example usage demonstrates how to call the function and handle potential errors.",
+      "response_time_ms": 3435.87,
+      "token_count": 227,
+      "tokens_per_second": 66.07
+    },
+    {
+      "prompt": "Summarize the key principles of object-oriented programming.",
+      "response": " Object-oriented programming (OOP) is a programming paradigm that uses objects and classes to organize code. The key principles of OOP are:\n\n  1. Encapsulation: Encapsulation is the process of bundling data and methods that operate on the data into a single unit, or class. This helps to hide the internal state of an object and prevent it from being accessed directly by other parts of the program.\n  2. Inheritance: Inheritance is the process of creating a new class that is based on an existing class. The new class inherits the properties and methods of the existing class, and can also add new properties and methods of its own.\n  3. Polymorphism: Polymorphism is the ability of an object to take on multiple forms. In OOP, polymorphism allows objects of different classes to be treated as objects of a common superclass, and to respond to the same method calls in different ways.\n  4. Abstraction: Abstraction is the process of simplifying complex systems by breaking them down into smaller, more manageable parts. In OOP, abstraction allows developers to create classes and objects that represent real-world concepts, and to focus on the behavior of the objects rather than their implementation details.\n\nThese principles help to create modular, reusable, and maintainable code that is easier to understand and debug. By organizing code into objects and classes, OOP allows developers to create complex systems that are easier to manage and evolve over time.",
+      "response_time_ms": 2857.97,
+      "token_count": 236,
+      "tokens_per_second": 82.58
+    },
+    {
+      "prompt": "What are three common causes of memory leaks in C++ applications and how can they be prevented?",
+      "response": " Memory leaks in C++ applications can occur due to several reasons, and understanding these causes is crucial for developing robust applications. Here are three common causes of memory leaks and how to prevent them:\n\n1. **Failure to Delete Dynamically Allocated Memory**: One of the most common causes of memory leaks is not deleting dynamically allocated memory using the `delete` operator. This happens when a pointer to dynamically allocated memory is lost or overwritten without the corresponding `delete` call.\n\n   **Prevention**:\n   - Always ensure that every `new` operation has a corresponding `delete` operation.\n   - Use smart pointers like `std::unique_ptr` or `std::shared_ptr` to automatically manage memory and prevent leaks.\n\n2. **Circular References in Smart Pointers**: When using smart pointers, circular references can lead to memory leaks because neither pointer can be deleted until the other is deleted, creating a cycle that prevents the memory from being freed.\n\n   **Prevention**:\n   - Use `std::weak_ptr` to break circular references. A `std::weak_ptr` does not increase the reference count of the object it points to, allowing the object to be deleted when no `std::shared_ptr` is holding a reference to it.\n\n3. **Memory Leaks in STL Containers**: Memory leaks can also occur in STL containers if elements are not properly managed, especially when using custom allocators or when elements are not removed from the container.\n\n   **Prevention**:\n   - Ensure that all elements in STL containers are properly managed. For example, if using `std::vector`, make sure to remove elements using `erase` or `pop_back` when they are no longer needed.\n   - Use custom allocators if necessary, but ensure they are correctly implemented to manage memory efficiently.\n\nHere is a simple code snippet demonstrating the use of smart pointers to prevent memory leaks:\n\n```cpp\n// Include necessary headers\n#include <iostream>\n#include <memory>\n\nint main() {\n    // Using unique_ptr to manage dynamically allocated memory\n    std::unique_ptr<int> ptr(new int(10));\n    std::cout << \"Value: \" << *ptr << std::endl;\n\n    // No need to manually delete ptr, it will be automatically deleted when out of scope\n\n    return 0;\n}\n```\n\nIn this example, `std::unique_ptr` automatically manages the memory of the dynamically allocated integer, ensuring that it is deleted when `ptr` goes out of scope, thus preventing a memory leak. This is a simple yet effective way to manage memory in C++ applications.",
+      "response_time_ms": 5039.86,
+      "token_count": 372,
+      "tokens_per_second": 73.81
+    }
+  ],
+  "aggregate": {
+    "num_prompts": 5,
+    "mean_response_time_ms": 2372.982,
+    "p50_response_time_ms": 2857.97,
+    "p95_response_time_ms": 4719.062,
+    "p99_response_time_ms": 4975.7004,
+    "overall_tokens_per_second": 73.15689710246433
+  }
+}

@@ -1,0 +1,105 @@
+# trt-llm-explore
+
+TRT-LLM Model Exploration Harness for NVIDIA RTX 5090 (32 GB VRAM).
+
+A config-driven CLI harness for building, serving, chatting with, and evaluating
+TRT-LLM models via Triton Inference Server. All operations are driven by a TOML
+model registry and exposed as `just` recipes.
+
+## Prerequisites
+
+- NVIDIA RTX 5090 with driver 595.58.03+
+- Docker with NVIDIA Container Toolkit (`nvidia-ctk`)
+- [`just`](https://just.systems/) task runner
+- [`uv`](https://docs.astral.sh/uv/) Python package manager
+- `$TRTLLM_HOME` environment variable set (e.g., `/ai/trtllm-explore`)
+- `HF_TOKEN` environment variable set (for gated models like Llama)
+- Triton container image: `nvcr.io/nvidia/tritonserver:25.05-trtllm-python-py3`
+
+## Quickstart
+
+```bash
+# Install Python dependencies
+uv sync
+
+# List registered models
+just registry-list
+
+# Build an engine (stop serving first)
+just down
+just build llama-3_1-8b-fp16
+
+# Setup Triton model repository
+just setup llama-3_1-8b-fp16
+
+# Start Triton and load the model
+just up
+just healthy
+just load llama-3_1-8b-fp16
+
+# Interactive chat
+just chat llama-3_1-8b-fp16
+
+# Run latency evaluation
+just eval-latency llama-3_1-8b-fp16
+
+# Cleanup
+just unload llama-3_1-8b-fp16
+just down
+```
+
+## Available Commands
+
+| Command | Description |
+|---------|-------------|
+| `just registry-list` | List all registered model variants |
+| `just registry-show <key>` | Show details for a model variant |
+| `just build <key>` | Build a TRT-LLM engine |
+| `just setup <key>` | Setup Triton model_repo directories |
+| `just up` | Start Triton serving container |
+| `just healthy` | Wait for Triton to be healthy (up to 60s) |
+| `just down` | Stop Triton serving container |
+| `just load <key>` | Load model into Triton |
+| `just unload <key>` | Unload model from Triton |
+| `just chat <key>` | Start interactive chat |
+| `just eval-latency <key>` | Run latency evaluation |
+
+## Development
+
+```bash
+# Format code
+just fmt
+
+# Lint
+just lint
+
+# Run tests
+just test
+
+# Full pre-commit check (format + lint + test)
+just check
+```
+
+See [docs/setup.md](docs/setup.md) for environment setup and
+[docs/usage.md](docs/usage.md) for detailed usage instructions.
+
+## Project Structure
+
+```
+src/
+├── registry.py          # TOML registry loader, validator, CLI
+├── build.py             # Engine build orchestration (Docker)
+├── setup_repo.py        # Model repo template setup + validation
+├── chat.py              # Interactive CLI chat (KServe v2 generate)
+├── eval_latency.py      # Latency measurement
+├── triton_client.py     # KServe v2 model load/unload
+└── common.py            # Shared utilities
+
+tests/
+├── unit/                # Unit tests (run with uv run pytest)
+└── integration/         # Integration tests (require Triton)
+
+models.toml              # Model registry
+prompts/                 # Versioned evaluation prompt suites
+results/                 # Evaluation results (JSON)
+```

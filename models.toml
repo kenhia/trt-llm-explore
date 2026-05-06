@@ -1,0 +1,26 @@
+# Model Registry — TRT-LLM Exploration Harness
+# Each [models.<key>] defines a model variant for build, setup, and evaluation.
+
+[models.llama-3_1-8b-fp16]
+hf_repo = "meta-llama/Meta-Llama-3.1-8B-Instruct"
+gated = true
+architecture = "llama"
+dtype = "float16"
+quant = "none"
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 16
+capabilities = ["chat"]
+
+[models.qwen2_5-coder-7b-fp16]
+hf_repo = "Qwen/Qwen2.5-Coder-7B-Instruct"
+gated = false
+architecture = "qwen"
+dtype = "float16"
+quant = "none"
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 14
+capabilities = ["chat", "code"]

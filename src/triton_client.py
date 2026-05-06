@@ -1,0 +1,178 @@
+"""KServe v2 API helpers — model load/unload, health checks, VRAM verification."""
+
+import subprocess
+import sys
+import time
+
+import requests
+
+from src.common import PIPELINE_NAMES, format_error
+
+TRITON_URL = "http://localhost:8000"
+
+
+def is_server_healthy() -> bool:
+    """Check if Triton server is healthy."""
+    try:
+        resp = requests.get(f"{TRITON_URL}/v2/health/ready", timeout=5)
+        return resp.status_code == 200
+    except requests.ConnectionError:
+        return False
+
+
+def is_model_ready(model_name: str) -> bool:
+    """Check if a specific model is loaded and ready."""
+    try:
+        resp = requests.get(f"{TRITON_URL}/v2/models/{model_name}/ready", timeout=5)
+        return resp.status_code == 200
+    except requests.ConnectionError:
+        return False
+
+
+def get_available_vram_gb() -> float | None:
+    """Query nvidia-smi for available VRAM in GB.
+
+    Returns None if nvidia-smi is not available.
+    """
+    try:
+        result = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.free",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode != 0:
+            return None
+        # First GPU's free memory in MiB
+        free_mib = float(result.stdout.strip().split("\n")[0])
+        return free_mib / 1024.0
+    except (FileNotFoundError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def load_model(model_key: str, expected_vram_gb: int | None = None) -> None:
+    """Load a model's 5-component pipeline in dependency order.
+
+    Checks VRAM availability if expected_vram_gb is provided.
+    """
+    if not is_server_healthy():
+        print(
+            format_error(
+                "Triton server is not healthy",
+                hint="Start it with: just up",
+            ),
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # VRAM availability check (Constitution Principle III)
+    if expected_vram_gb is not None:
+        available = get_available_vram_gb()
+        if available is not None and available < expected_vram_gb:
+            print(
+                format_error(
+                    f"Insufficient VRAM: {available:.1f} GB free, "
+                    f"{expected_vram_gb} GB required for {model_key}",
+                    hint="Unload any loaded models first: just unload <model-key>",
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    for pipeline in PIPELINE_NAMES:
+        component = f"{pipeline}_{model_key}"
+        print(f"Loading {component}...")
+
+        resp = requests.post(
+            f"{TRITON_URL}/v2/repository/models/{component}/load",
+            json={},
+            timeout=60,
+        )
+
+        if resp.status_code != 200:
+            print(
+                format_error(
+                    f"Failed to load {component}: HTTP {resp.status_code}",
+                    hint=f"Check that model repo exists for {model_key}",
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        # Wait for component to be ready
+        for _ in range(30):
+            if is_model_ready(component):
+                break
+            time.sleep(1)
+        else:
+            print(
+                format_error(f"Timeout waiting for {component} to be ready"),
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        print(f"  {component} ready")
+
+    print(f"\nModel {model_key} loaded successfully")
+
+
+def unload_model(model_key: str) -> None:
+    """Unload a model's 5-component pipeline in reverse dependency order."""
+    if not is_server_healthy():
+        print(
+            format_error(
+                "Triton server is not healthy",
+                hint="Start it with: just up",
+            ),
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    for pipeline in reversed(PIPELINE_NAMES):
+        component = f"{pipeline}_{model_key}"
+        print(f"Unloading {component}...")
+
+        resp = requests.post(
+            f"{TRITON_URL}/v2/repository/models/{component}/unload",
+            json={},
+            timeout=30,
+        )
+
+        if resp.status_code != 200:
+            print(f"  Warning: {component} unload returned HTTP {resp.status_code}")
+        else:
+            print(f"  {component} unloaded")
+
+    print(f"\nModel {model_key} unloaded")
+
+
+def main() -> None:
+    """CLI entry point for load/unload commands."""
+    if len(sys.argv) < 3:
+        print("Usage: triton_client.py <load|unload> <model-key>", file=sys.stderr)
+        sys.exit(1)
+
+    command = sys.argv[1]
+    model_key = sys.argv[2]
+
+    if command == "load":
+        # Load registry to get expected_vram_gb
+        from src.registry import load_registry
+
+        models = load_registry()
+        config = models.get(model_key)
+        expected_vram = config.get("expected_vram_gb") if config else None
+        load_model(model_key, expected_vram_gb=expected_vram)
+    elif command == "unload":
+        unload_model(model_key)
+    else:
+        print(format_error(f"Unknown command: {command}"), file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+{
+  "version": "001",
+  "description": "Standard latency evaluation prompts — short, medium, and long responses",
+  "prompts": [
+    "What is the capital of France?",
+    "Explain the difference between TCP and UDP in two sentences.",
+    "Write a Python function that calculates the factorial of a number using recursion.",
+    "Summarize the key principles of object-oriented programming.",
+    "What are three common causes of memory leaks in C++ applications and how can they be prevented?"
+  ]
+}

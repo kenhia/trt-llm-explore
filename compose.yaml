@@ -1,0 +1,41 @@
+services:
+  triton:
+    image: nvcr.io/nvidia/tritonserver:25.05-trtllm-python-py3
+    ports:
+      - "8000:8000"   # KServe v2 HTTP
+      - "8001:8001"   # gRPC
+      - "8002:8002"   # Prometheus metrics
+    volumes:
+      - ${TRTLLM_HOME:?Set TRTLLM_HOME}:/workspace/trtllm:rw
+    environment:
+      - HF_TOKEN=${HF_TOKEN:-}
+      - TRITON_MODEL_CONTROL_MODE=explicit
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ipc: host
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      stack:
+        soft: 67108864
+        hard: 67108864
+    shm_size: "2g"
+    command:
+      - tritonserver
+      - --model-repository=/workspace/trtllm/model_repo
+      - --http-port=8000
+      - --grpc-port=8001
+      - --metrics-port=8002
+      - --model-control-mode=explicit
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/v2/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s

@@ -1,0 +1,98 @@
+# TRT-LLM Exploration Harness
+# All user-facing operations are exposed as recipes here.
+
+set dotenv-load := true
+
+# List available recipes
+default:
+    @just --list
+
+# Default TRTLLM_HOME from environment
+trtllm_home := env("TRTLLM_HOME", "/ai/trtllm-poc")
+image := "nvcr.io/nvidia/tritonserver:25.05-trtllm-python-py3"
+
+# --- Serving ---
+
+# Start the Triton serving container
+up:
+    docker compose up -d
+
+# Stop the Triton serving container
+down:
+    docker compose down
+
+# Wait for Triton to be healthy (up to 60s)
+healthy:
+    #!/usr/bin/env bash
+    echo "Waiting for Triton to be healthy..."
+    for i in $(seq 1 60); do
+      if curl -sf http://localhost:8000/v2/health/ready > /dev/null 2>&1; then
+        echo "Triton is ready (${i}s)"
+        exit 0
+      fi
+      sleep 1
+    done
+    echo "ERROR: Triton not healthy after 60s"
+    docker compose logs --tail=20
+    exit 1
+
+# --- Registry ---
+
+# List all registered model variants
+registry-list:
+    uv run python -m src.registry list
+
+# Show details for a specific model variant
+registry-show model_key:
+    uv run python -m src.registry show {{model_key}}
+
+# --- Build ---
+
+# Build a TRT-LLM engine for a model variant
+build model_key:
+    uv run python -m src.build {{model_key}}
+
+# --- Setup ---
+
+# Setup Triton model_repo for a built engine
+setup model_key:
+    uv run python -m src.setup_repo {{model_key}}
+
+# --- Model Load/Unload ---
+
+# Load a model into Triton (5-component pipeline)
+load model_key:
+    uv run python -m src.triton_client load {{model_key}}
+
+# Unload a model from Triton
+unload model_key:
+    uv run python -m src.triton_client unload {{model_key}}
+
+# --- Chat ---
+
+# Start interactive chat session
+chat model_key:
+    uv run python -m src.chat {{model_key}}
+
+# --- Eval ---
+
+# Run basic latency evaluation
+eval-latency model_key:
+    uv run python -m src.eval_latency {{model_key}}
+
+# --- Dev ---
+
+# Format code
+fmt:
+    uv run ruff format .
+
+# Lint code
+lint:
+    uv run ruff check --fix .
+
+# Run tests
+test:
+    uv run pytest
+
+# Full pre-commit check
+check: fmt lint test
