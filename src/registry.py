@@ -4,7 +4,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from src.common import CONVERTER_PATHS, format_error
+from src.common import CONVERTER_PATHS, VALID_QUANT_VALUES, format_error
 
 REQUIRED_FIELDS = [
     "hf_repo",
@@ -91,6 +91,28 @@ def validate_model(key: str, config: dict) -> None:
 
     if not config["capabilities"]:
         raise ValueError(f"Model '{key}': capabilities must be non-empty")
+
+    # Validate quant field
+    if config["quant"] not in VALID_QUANT_VALUES:
+        raise ValueError(
+            f"Model '{key}': invalid quant value '{config['quant']}'. "
+            f"Must be one of: {', '.join(sorted(VALID_QUANT_VALUES))}"
+        )
+
+    # Validate optional quantize_args (must be string if present)
+    if "quantize_args" in config and not isinstance(config["quantize_args"], str):
+        raise ValueError(
+            f"Model '{key}': quantize_args must be a string, "
+            f"got {type(config['quantize_args']).__name__}"
+        )
+
+    # Validate optional calib_size (must be positive integer if present)
+    if "calib_size" in config:
+        if not isinstance(config["calib_size"], int) or config["calib_size"] <= 0:
+            raise ValueError(
+                f"Model '{key}': calib_size must be a positive integer, "
+                f"got {config['calib_size']}"
+            )
 
 
 def list_models(models: dict[str, dict]) -> None:

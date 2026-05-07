@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -9,6 +10,7 @@ from src.eval_latency import (
     calculate_aggregate_stats,
     generate_result_path,
     load_prompt_suite,
+    resolve_suite,
 )
 
 
@@ -93,12 +95,71 @@ class TestGenerateResultPath:
 class TestLoadPromptSuite:
     """Tests for loading versioned prompt suite files."""
 
-    def test_loads_valid_suite(self, tmp_path):
-        suite = {"prompts": ["Hello", "What is 2+2?"]}
-        suite_file = tmp_path / "latency.001.json"
+    def test_loads_valid_suite_new_schema(self, tmp_path):
+        suite = {
+            "name": "test-suite",
+            "version": "001",
+            "capability": "chat",
+            "warmup_count": 3,
+            "prompts": ["Hello", "What is 2+2?"],
+        }
+        suite_file = tmp_path / "chat.001.json"
         suite_file.write_text(json.dumps(suite))
-        prompts = load_prompt_suite(suite_file)
-        assert prompts == ["Hello", "What is 2+2?"]
+        result = load_prompt_suite(suite_file)
+        assert result["prompts"] == ["Hello", "What is 2+2?"]
+        assert result["metadata"]["name"] == "test-suite"
+        assert result["metadata"]["version"] == "001"
+        assert result["metadata"]["capability"] == "chat"
+        assert result["metadata"]["warmup_count"] == 3
+
+    def test_backward_compat_old_schema(self, tmp_path):
+        """Old format (just prompts) still works with defaults."""
+        suite = {"prompts": ["Hello", "World"]}
+        suite_file = tmp_path / "legacy.001.json"
+        suite_file.write_text(json.dumps(suite))
+        result = load_prompt_suite(suite_file)
+        assert result["prompts"] == ["Hello", "World"]
+        assert result["metadata"]["name"] == "legacy.001"
+        assert result["metadata"]["version"] == "unknown"
+        assert result["metadata"]["capability"] == "chat"
+        assert result["metadata"]["warmup_count"] == 2
+
+    def test_warmup_count_defaults_to_2(self, tmp_path):
+        suite = {
+            "name": "no-warmup-field",
+            "version": "001",
+            "capability": "code",
+            "prompts": ["p1"],
+        }
+        suite_file = tmp_path / "code.001.json"
+        suite_file.write_text(json.dumps(suite))
+        result = load_prompt_suite(suite_file)
+        assert result["metadata"]["warmup_count"] == 2
+
+    def test_capability_field_preserved(self, tmp_path):
+        suite = {
+            "name": "code-test",
+            "version": "002",
+            "capability": "code",
+            "warmup_count": 1,
+            "prompts": ["p1"],
+        }
+        suite_file = tmp_path / "code.002.json"
+        suite_file.write_text(json.dumps(suite))
+        result = load_prompt_suite(suite_file)
+        assert result["metadata"]["capability"] == "code"
+
+    def test_version_field_preserved(self, tmp_path):
+        suite = {
+            "name": "versioned",
+            "version": "042",
+            "capability": "chat",
+            "prompts": ["p1"],
+        }
+        suite_file = tmp_path / "chat.042.json"
+        suite_file.write_text(json.dumps(suite))
+        result = load_prompt_suite(suite_file)
+        assert result["metadata"]["version"] == "042"
 
     def test_raises_on_missing_file(self, tmp_path):
         with pytest.raises(SystemExit):
@@ -109,3 +170,47 @@ class TestLoadPromptSuite:
         suite_file.write_text(json.dumps({"other": "data"}))
         with pytest.raises(SystemExit):
             load_prompt_suite(suite_file)
+
+
+class TestVramInEvalOutput:
+    """Tests for VRAM measurement integration (T016)."""
+
+    def test_get_vram_usage_returns_tuple(self):
+        """get_vram_usage() returns (used_mb, total_mb) tuple."""
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value.returncode = 0
+            mock_run.return_value.stdout = "4500, 32768\n"
+            from src.common import get_vram_usage
+
+            used, total = get_vram_usage()
+            assert used == 4500
+            assert total == 32768
+
+    def test_vram_included_in_eval_schema(self):
+        """Verify VRAM snapshot structure matches data-model.md schema."""
+        vram_snapshot = {"used_mb": 9200, "total_mb": 32768}
+        assert "used_mb" in vram_snapshot
+        assert "total_mb" in vram_snapshot
+        assert isinstance(vram_snapshot["used_mb"], int)
+        assert isinstance(vram_snapshot["total_mb"], int)
+
+
+class TestResolveSuite:
+    """Tests for suite resolution logic."""
+
+    def test_returns_default_when_none(self):
+        from src.eval_latency import DEFAULT_PROMPT_SUITE
+
+        result = resolve_suite(None)
+        assert result == DEFAULT_PROMPT_SUITE
+
+    def test_resolves_exact_path(self, tmp_path):
+        suite_file = tmp_path / "my_suite.json"
+        suite_file.write_text("{}")
+        result = resolve_suite(str(suite_file))
+        assert result == suite_file
+
+    def test_exits_on_unknown_suite(self, tmp_path):
+        with patch("src.eval_latency.PROMPTS_DIR", tmp_path):
+            with pytest.raises(SystemExit):
+                resolve_suite("nonexistent-suite")

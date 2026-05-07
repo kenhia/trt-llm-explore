@@ -1,4 +1,4 @@
-"""Basic latency measurement — per-prompt timing with aggregate statistics."""
+"""Latency evaluation with prompt suites and aggregate statistics."""
 
 import json
 import statistics
@@ -9,14 +9,19 @@ from pathlib import Path
 
 import requests
 
-from src.common import format_error
+from src.common import format_error, get_vram_usage
 from src.triton_client import TRITON_URL
 
 DEFAULT_PROMPT_SUITE = Path("prompts/latency.001.json")
+PROMPTS_DIR = Path("prompts")
 
 
-def load_prompt_suite(path: Path) -> list[str]:
-    """Load prompts from a versioned JSON prompt suite file."""
+def load_prompt_suite(path: Path) -> dict:
+    """Load a versioned prompt suite file.
+
+    Returns a dict with 'metadata' and 'prompts' keys.
+    Maintains backward compatibility with old format (just prompts list).
+    """
     if not path.is_file():
         print(
             format_error(
@@ -40,7 +45,14 @@ def load_prompt_suite(path: Path) -> list[str]:
         )
         sys.exit(1)
 
-    return data["prompts"]
+    metadata = {
+        "name": data.get("name", path.stem),
+        "version": data.get("version", "unknown"),
+        "capability": data.get("capability", "chat"),
+        "warmup_count": data.get("warmup_count", 2),
+    }
+
+    return {"metadata": metadata, "prompts": data["prompts"]}
 
 
 def calculate_aggregate_stats(prompt_results: list[dict]) -> dict:
@@ -81,20 +93,70 @@ def generate_result_path(model_key: str, base_dir: Path = Path("results")) -> Pa
     return base_dir / model_key / f"{timestamp}.json"
 
 
+def resolve_suite(suite_name: str | None) -> Path:
+    """Resolve a suite name to its file path.
+
+    If suite_name is given, looks for prompts/<suite_name>.json.
+    If suite_name is None, returns DEFAULT_PROMPT_SUITE.
+    """
+    if suite_name is None:
+        return DEFAULT_PROMPT_SUITE
+
+    # Try exact path first
+    path = Path(suite_name)
+    if path.is_file():
+        return path
+
+    # Try prompts/<name>.json
+    path = PROMPTS_DIR / f"{suite_name}.json"
+    if path.is_file():
+        return path
+
+    # List available suites for guidance
+    available = sorted(p.stem for p in PROMPTS_DIR.glob("*.json"))
+    print(
+        format_error(
+            f"Suite not found: {suite_name}",
+            hint=f"Available suites: {', '.join(available)}",
+        ),
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+
 def run_eval(
     model_key: str,
     prompt_suite: Path = DEFAULT_PROMPT_SUITE,
 ) -> None:
     """Run latency evaluation against a loaded model."""
-    prompts = load_prompt_suite(prompt_suite)
+    suite_data = load_prompt_suite(prompt_suite)
+    metadata = suite_data["metadata"]
+    prompts = suite_data["prompts"]
+    warmup_count = metadata["warmup_count"]
+
     model_name = f"ensemble_{model_key}"
     url = f"{TRITON_URL}/v2/models/{model_name}/generate"
 
-    print(f"Running latency eval for {model_key} ({len(prompts)} prompts)...")
+    print(f"Running latency eval for {model_key}")
+    print(
+        f"  Suite: {metadata['name']} v{metadata['version']} ({metadata['capability']})"
+    )
+    scored = len(prompts) - warmup_count
+    print(f"  Prompts: {len(prompts)} ({warmup_count} warmup, {scored} scored)")
+
+    # VRAM measurement before eval
+    vram_used_mb, vram_total_mb = get_vram_usage()
+    vram_snapshot = {
+        "used_mb": vram_used_mb,
+        "total_mb": vram_total_mb,
+    }
+    print(f"  VRAM: {vram_used_mb} MB / {vram_total_mb} MB")
 
     prompt_results = []
-    for i, prompt_text in enumerate(prompts, 1):
-        print(f"  Prompt {i}/{len(prompts)}: {prompt_text[:60]}...")
+    for i, prompt_text in enumerate(prompts):
+        is_warmup = i < warmup_count
+        label = "warmup" if is_warmup else f"{i + 1}/{len(prompts)}"
+        print(f"  [{label}] {prompt_text[:60]}...")
 
         payload = {
             "text_input": prompt_text,
@@ -110,25 +172,25 @@ def run_eval(
             data = resp.json()
         except Exception as e:
             print(
-                format_error(f"Prompt {i} failed: {e}"),
+                format_error(f"Prompt {i + 1} failed: {e}"),
                 file=sys.stderr,
             )
             continue
 
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         response_text = data.get("text_output", "")
-        # Approximate token count from whitespace-split (Triton generate
-        # doesn't return usage stats)
         token_count = len(response_text.split())
         tps = (token_count / (elapsed_ms / 1000.0)) if elapsed_ms > 0 else 0.0
 
         prompt_results.append(
             {
+                "prompt_index": i,
                 "prompt": prompt_text,
                 "response": response_text,
                 "response_time_ms": round(elapsed_ms, 2),
                 "token_count": token_count,
                 "tokens_per_second": round(tps, 2),
+                "is_warmup": is_warmup,
             }
         )
 
@@ -138,26 +200,31 @@ def run_eval(
         print(format_error("No prompts completed successfully"), file=sys.stderr)
         sys.exit(1)
 
-    aggregate = calculate_aggregate_stats(prompt_results)
+    # Calculate aggregate stats excluding warmup
+    scored_results = [r for r in prompt_results if not r["is_warmup"]]
+    if not scored_results:
+        print(
+            format_error("No scored prompts completed (all were warmup)"),
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
-    # Load build metadata for traceability
-    engine_metadata = {}
-    try:
-        from src.common import resolve_trtllm_home
-
-        trtllm_home = resolve_trtllm_home()
-        meta_path = trtllm_home / "engines" / model_key / "build_metadata.json"
-        if meta_path.is_file():
-            with open(meta_path) as f:
-                engine_metadata = json.load(f)
-    except (SystemExit, Exception):
-        pass
+    aggregate = calculate_aggregate_stats(scored_results)
+    aggregate["warmup_discarded"] = warmup_count
+    aggregate["scored_prompts"] = len(scored_results)
+    aggregate["total_prompts"] = len(prompt_results)
 
     eval_result = {
         "model_key": model_key,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "engine_metadata": engine_metadata,
-        "prompts": prompt_results,
+        "suite": {
+            "name": metadata["name"],
+            "version": metadata["version"],
+            "capability": metadata["capability"],
+            "prompt_count": len(prompts),
+        },
+        "vram": vram_snapshot,
+        "prompt_results": prompt_results,
         "aggregate": aggregate,
     }
 
@@ -169,29 +236,46 @@ def run_eval(
 
     print(f"\nResults written to {result_path}")
     print(f"\n{'Aggregate Statistics':}")
-    print(f"  Prompts:    {aggregate['num_prompts']}")
+    print(f"  Scored:     {aggregate['scored_prompts']} prompts")
     print(f"  Mean:       {aggregate['mean_response_time_ms']:.1f}ms")
     print(f"  P50:        {aggregate['p50_response_time_ms']:.1f}ms")
     print(f"  P95:        {aggregate['p95_response_time_ms']:.1f}ms")
     print(f"  P99:        {aggregate['p99_response_time_ms']:.1f}ms")
     print(f"  Throughput: {aggregate['overall_tokens_per_second']:.1f} tok/s")
+    print(f"  VRAM used:  {vram_snapshot['used_mb']} MB")
 
 
 def main() -> None:
     """CLI entry point for eval-latency command."""
     import argparse
 
-    parser = argparse.ArgumentParser(description="Basic latency measurement")
+    parser = argparse.ArgumentParser(
+        description="Latency evaluation with prompt suites"
+    )
     parser.add_argument("model_key", help="Model key to evaluate")
+    parser.add_argument(
+        "--suite",
+        type=str,
+        default=None,
+        help="Prompt suite name or path (resolves to prompts/<name>.json)",
+    )
     parser.add_argument(
         "--prompts",
         type=Path,
-        default=DEFAULT_PROMPT_SUITE,
-        help="Path to prompt suite JSON file",
+        default=None,
+        help="[deprecated] Path to prompt suite JSON file",
     )
     args = parser.parse_args()
 
-    run_eval(args.model_key, prompt_suite=args.prompts)
+    # Resolve suite: --suite takes priority, then --prompts, then default
+    if args.suite:
+        suite_path = resolve_suite(args.suite)
+    elif args.prompts:
+        suite_path = args.prompts
+    else:
+        suite_path = DEFAULT_PROMPT_SUITE
+
+    run_eval(args.model_key, prompt_suite=suite_path)
 
 
 if __name__ == "__main__":
