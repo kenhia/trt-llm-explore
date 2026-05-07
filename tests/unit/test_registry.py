@@ -241,3 +241,67 @@ class TestShowModel:
         load_registry(registry_file)
         with pytest.raises(SystemExit):
             show_model("nonexistent-model", None)
+
+
+class TestQuantValidation:
+    """Tests for quant field validation in validate_model()."""
+
+    def _make_model(self, **overrides):
+        """Create a valid model config dict with optional overrides."""
+        base = {
+            "hf_repo": "org/model",
+            "gated": False,
+            "architecture": "llama",
+            "dtype": "float16",
+            "quant": "none",
+            "max_batch_size": 4,
+            "max_input_len": 2048,
+            "max_seq_len": 4096,
+            "expected_vram_gb": 16,
+            "capabilities": ["chat"],
+        }
+        base.update(overrides)
+        return base
+
+    def test_valid_fp8_entry(self):
+        config = self._make_model(
+            quant="fp8",
+            quantize_args="--kv_cache_dtype fp8",
+            calib_size=512,
+            expected_vram_gb=9,
+        )
+        validate_model("test-fp8", config)  # should not raise
+
+    def test_valid_awq_entry(self):
+        config = self._make_model(
+            quant="int4_awq",
+            quantize_args="--awq_block_size 128",
+            calib_size=32,
+            expected_vram_gb=6,
+        )
+        validate_model("test-awq", config)  # should not raise
+
+    def test_invalid_quant_value(self):
+        config = self._make_model(quant="int8_sq")
+        with pytest.raises(ValueError, match="invalid quant value"):
+            validate_model("bad-quant", config)
+
+    def test_quantize_args_must_be_string(self):
+        config = self._make_model(quant="fp8", quantize_args=123)
+        with pytest.raises(ValueError, match="quantize_args must be a string"):
+            validate_model("bad-args", config)
+
+    def test_calib_size_must_be_positive_int(self):
+        config = self._make_model(quant="fp8", calib_size=-1)
+        with pytest.raises(ValueError, match="calib_size must be a positive"):
+            validate_model("bad-calib", config)
+
+    def test_calib_size_zero_invalid(self):
+        config = self._make_model(quant="fp8", calib_size=0)
+        with pytest.raises(ValueError, match="calib_size must be a positive"):
+            validate_model("bad-calib", config)
+
+    def test_optional_fields_not_required(self):
+        config = self._make_model(quant="fp8")
+        # No quantize_args or calib_size — should not raise
+        validate_model("minimal-fp8", config)

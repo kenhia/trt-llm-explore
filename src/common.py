@@ -12,6 +12,12 @@ CONVERTER_PATHS: dict[str, str] = {
 
 TRITON_IMAGE = "nvcr.io/nvidia/tritonserver:25.05-trtllm-python-py3"
 
+# Unified quantization script (replaces per-arch converters for quantized builds)
+QUANTIZE_SCRIPT = "/app/examples/quantization/quantize.py"
+
+# Valid quantization values for model registry
+VALID_QUANT_VALUES = {"none", "fp8", "int4_awq"}
+
 PIPELINE_NAMES = [
     "preprocessing",
     "tensorrt_llm",
@@ -59,3 +65,28 @@ def format_error(message: str, *, hint: str | None = None) -> str:
     if hint:
         result += f"\n  Hint: {hint}"
     return result
+
+
+def get_vram_usage() -> tuple[int, int]:
+    """Query nvidia-smi for current VRAM usage.
+
+    Returns (used_mb, total_mb). Returns (0, 0) if nvidia-smi is unavailable.
+    """
+    import subprocess
+
+    try:
+        result = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.used,memory.total",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        line = result.stdout.strip().split("\n")[0]
+        used, total = line.split(",")
+        return int(used.strip()), int(total.strip())
+    except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
+        return 0, 0

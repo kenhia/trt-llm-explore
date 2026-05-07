@@ -7,7 +7,13 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.common import CONVERTER_PATHS, TRITON_IMAGE, format_error, resolve_trtllm_home
+from src.common import (
+    CONVERTER_PATHS,
+    QUANTIZE_SCRIPT,
+    TRITON_IMAGE,
+    format_error,
+    resolve_trtllm_home,
+)
 from src.registry import load_registry, validate_model
 
 
@@ -146,6 +152,73 @@ def run_converter(model_key: str, config: dict, trtllm_home: Path) -> Path:
     return trtllm_home / "engines" / model_key / "ckpt"
 
 
+def run_quantize(model_key: str, config: dict, trtllm_home: Path) -> Path:
+    """Run the unified quantize.py inside the Triton container.
+
+    Handles both FP8 and INT4 AWQ quantization. Replaces convert_checkpoint.py
+    for quantized builds.
+
+    Returns the quantized checkpoint output directory.
+    """
+    container_model_dir = f"/workspace/trtllm/models/{model_key}"
+    container_ckpt_dir = f"/workspace/trtllm/engines/{model_key}/ckpt"
+
+    # Determine calibration size: explicit from registry or default per format
+    default_calib = 512 if config["quant"] == "fp8" else 32
+    calib_size = str(config.get("calib_size", default_calib))
+
+    print(f"Quantizing with {QUANTIZE_SCRIPT} (format={config['quant']})...")
+
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--gpus",
+        "all",
+        "--ipc=host",
+        "--ulimit",
+        "memlock=-1",
+        "--ulimit",
+        "stack=67108864",
+        "-v",
+        f"{trtllm_home}:/workspace/trtllm",
+        TRITON_IMAGE,
+        "bash",
+        "-c",
+        "pip install -q 'huggingface_hub[hf_xet]' && python3 "
+        + QUANTIZE_SCRIPT
+        + " --model_dir "
+        + container_model_dir
+        + " --dtype "
+        + config["dtype"]
+        + " --qformat "
+        + config["quant"]
+        + " --output_dir "
+        + container_ckpt_dir
+        + " --calib_size "
+        + calib_size
+        + " --tp_size 1",
+    ]
+
+    # FP8 KV cache — quantize.py encodes this in the checkpoint
+    if config["quant"] == "fp8":
+        cmd[-1] += " --kv_cache_dtype fp8"
+
+    # Append extra quantize_args from registry
+    if "quantize_args" in config:
+        cmd[-1] += " " + config["quantize_args"]
+
+    result = subprocess.run(cmd)
+    if result.returncode != 0:
+        print(
+            format_error(f"Quantization failed for {model_key}"),
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    return trtllm_home / "engines" / model_key / "ckpt"
+
+
 def run_trtllm_build(model_key: str, config: dict, trtllm_home: Path) -> list[str]:
     """Run trtllm-build inside the container.
 
@@ -154,13 +227,17 @@ def run_trtllm_build(model_key: str, config: dict, trtllm_home: Path) -> list[st
     container_ckpt_dir = f"/workspace/trtllm/engines/{model_key}/ckpt"
     container_engine_dir = f"/workspace/trtllm/engines/{model_key}"
 
+    # Use 'auto' gemm plugin for quantized models so TRT-LLM
+    # picks FP8/INT4 kernels instead of forcing FP16 dequantization
+    gemm_plugin = "auto" if config["quant"] != "none" else config["dtype"]
+
     build_flags = [
         "--checkpoint_dir",
         container_ckpt_dir,
         "--output_dir",
         container_engine_dir,
         "--gemm_plugin",
-        config["dtype"],
+        gemm_plugin,
         "--max_batch_size",
         str(config["max_batch_size"]),
         "--max_input_len",
@@ -214,6 +291,8 @@ def write_build_metadata(
         "build_timestamp": datetime.now(timezone.utc).isoformat(),
         "trtllm_build_flags": build_flags,
         "converter_script": converter,
+        "quant_format": config.get("quant", "none"),
+        "calib_size": config.get("calib_size"),
         "source_checkpoint": str(trtllm_home / "models" / model_key),
         "registry_snapshot": dict(config),
     }
@@ -265,9 +344,13 @@ def build(model_key: str) -> None:
     download_weights(model_key, config, trtllm_home)
     _fix_ownership(trtllm_home, f"models/{model_key}")
 
-    # Run converter
-    converter = CONVERTER_PATHS[config["architecture"]]
-    run_converter(model_key, config, trtllm_home)
+    # Run converter or quantizer based on quant setting
+    if config["quant"] == "none":
+        converter = CONVERTER_PATHS[config["architecture"]]
+        run_converter(model_key, config, trtllm_home)
+    else:
+        converter = QUANTIZE_SCRIPT
+        run_quantize(model_key, config, trtllm_home)
 
     # Run trtllm-build
     build_flags = run_trtllm_build(model_key, config, trtllm_home)

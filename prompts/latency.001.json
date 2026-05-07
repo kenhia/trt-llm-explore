@@ -1,6 +1,8 @@
 {
+  "name": "latency-baseline",
   "version": "001",
-  "description": "Standard latency evaluation prompts — short, medium, and long responses",
+  "capability": "chat",
+  "warmup_count": 2,
   "prompts": [
     "What is the capital of France?",
     "Explain the difference between TCP and UDP in two sentences.",

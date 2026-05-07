@@ -62,7 +62,9 @@ just down
 | `just load <key>` | Load model into Triton |
 | `just unload <key>` | Unload model from Triton |
 | `just chat <key>` | Start interactive chat |
-| `just eval-latency <key>` | Run latency evaluation |
+| `just eval-latency <key> [suite]` | Run latency evaluation |
+| `just compare <key1> <key2> [...]` | Generate comparison report |
+| `just vram` | Check GPU VRAM usage |
 
 ## Development
 
@@ -83,6 +85,17 @@ just check
 See [docs/setup.md](docs/setup.md) for environment setup and
 [docs/usage.md](docs/usage.md) for detailed usage instructions.
 
+## Quantization Support
+
+Models can be built with different quantization formats for VRAM/latency tradeoffs:
+
+- **none** — Full FP16 weights (baseline)
+- **fp8** — FP8 quantization with calibration (512 samples)
+- **int4_awq** — INT4 AWQ with calibration (32 samples)
+
+Set `quant` in `models.toml` and build as normal. See [docs/usage.md](docs/usage.md)
+for registry examples and comparison workflow.
+
 ## Project Structure
 
 ```
@@ -91,7 +104,8 @@ src/
 ├── build.py             # Engine build orchestration (Docker)
 ├── setup_repo.py        # Model repo template setup + validation
 ├── chat.py              # Interactive CLI chat (KServe v2 generate)
-├── eval_latency.py      # Latency measurement
+├── eval_latency.py      # Latency measurement with prompt suites
+├── eval_compare.py      # Comparison report generation
 ├── triton_client.py     # KServe v2 model load/unload
 └── common.py            # Shared utilities
 
@@ -102,4 +116,5 @@ tests/
 models.toml              # Model registry
 prompts/                 # Versioned evaluation prompt suites
 results/                 # Evaluation results (JSON)
+results/comparisons/     # Generated comparison reports (Markdown)
 ```

@@ -76,9 +76,17 @@ chat model_key:
 
 # --- Eval ---
 
-# Run basic latency evaluation
-eval-latency model_key:
-    uv run python -m src.eval_latency {{model_key}}
+# Run latency evaluation (optional suite: just eval-latency llama-3_1-8b-fp16 chat.001)
+eval-latency model_key suite="":
+    uv run python -m src.eval_latency {{model_key}} {{ if suite != "" { "--suite " + suite } else { "" } }}
+
+# Generate comparison report between model variants
+compare +model_keys:
+    uv run python -m src.eval_compare {{model_keys}}
+
+# Check GPU VRAM usage
+vram:
+    @nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader | awk -F',' '{printf "Used: %s MiB / %s MiB (%.1f%%)\n", $1, $2, ($1/$2)*100}'
 
 # --- Dev ---
 

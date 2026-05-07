@@ -79,3 +79,55 @@ $TRTLLM_HOME/
 ├── model_repo/      # Triton pipeline directories
 └── cache/           # HuggingFace cache
 ```
+
+## Model Registry Examples
+
+### Standard (no quantization)
+
+```toml
+[models.llama-3_1-8b-fp16]
+hf_repo = "meta-llama/Llama-3.1-8B-Instruct"
+gated = true
+architecture = "llama"
+dtype = "float16"
+quant = "none"
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 16
+capabilities = ["chat", "code"]
+```
+
+### FP8 Quantization
+
+```toml
+[models.llama-3_1-8b-fp8]
+hf_repo = "meta-llama/Llama-3.1-8B-Instruct"
+gated = true
+architecture = "llama"
+dtype = "float16"
+quant = "fp8"
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 10
+capabilities = ["chat", "code"]
+```
+
+### INT4 AWQ Quantization
+
+```toml
+[models.llama-3_1-8b-awq]
+hf_repo = "meta-llama/Llama-3.1-8B-Instruct"
+gated = true
+architecture = "llama"
+dtype = "float16"
+quant = "int4_awq"
+quantize_args = "--awq_block_size 128"
+calib_size = 32
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 6
+capabilities = ["chat", "code"]
+```
