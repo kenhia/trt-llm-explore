@@ -144,19 +144,20 @@ def run_eval(
     scored = len(prompts) - warmup_count
     print(f"  Prompts: {len(prompts)} ({warmup_count} warmup, {scored} scored)")
 
-    # VRAM measurement before eval
-    vram_used_mb, vram_total_mb = get_vram_usage()
-    vram_snapshot = {
-        "used_mb": vram_used_mb,
-        "total_mb": vram_total_mb,
-    }
-    print(f"  VRAM: {vram_used_mb} MB / {vram_total_mb} MB")
+    # VRAM baseline (before warmup)
+    vram_baseline_used, vram_total = get_vram_usage()
+    print(f"  VRAM baseline: {vram_baseline_used} MB / {vram_total} MB")
 
     prompt_results = []
+    vram_loaded_used = 0
     for i, prompt_text in enumerate(prompts):
         is_warmup = i < warmup_count
         label = "warmup" if is_warmup else f"{i + 1}/{len(prompts)}"
         print(f"  [{label}] {prompt_text[:60]}...")
+
+        # Measure VRAM after warmup, before scored prompts
+        if i == warmup_count:
+            vram_loaded_used, _ = get_vram_usage()
 
         payload = {
             "text_input": prompt_text,
@@ -196,6 +197,13 @@ def run_eval(
 
         print(f"    {elapsed_ms:.0f}ms, {token_count} tokens, {tps:.1f} tok/s")
 
+    # If no warmup, loaded = baseline
+    if warmup_count == 0:
+        vram_loaded_used = vram_baseline_used
+
+    # VRAM peak (after eval loop)
+    vram_peak_used, _ = get_vram_usage()
+
     if not prompt_results:
         print(format_error("No prompts completed successfully"), file=sys.stderr)
         sys.exit(1)
@@ -216,6 +224,7 @@ def run_eval(
 
     eval_result = {
         "model_key": model_key,
+        "eval_type": "latency",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "suite": {
             "name": metadata["name"],
@@ -223,7 +232,16 @@ def run_eval(
             "capability": metadata["capability"],
             "prompt_count": len(prompts),
         },
-        "vram": vram_snapshot,
+        "vram": {
+            "used_mb": vram_peak_used,
+            "total_mb": vram_total,
+        },
+        "vram_profile": {
+            "vram_baseline_mb": vram_baseline_used,
+            "vram_loaded_mb": vram_loaded_used,
+            "vram_peak_mb": vram_peak_used,
+            "vram_total_mb": vram_total,
+        },
         "prompt_results": prompt_results,
         "aggregate": aggregate,
     }
@@ -242,7 +260,9 @@ def run_eval(
     print(f"  P95:        {aggregate['p95_response_time_ms']:.1f}ms")
     print(f"  P99:        {aggregate['p99_response_time_ms']:.1f}ms")
     print(f"  Throughput: {aggregate['overall_tokens_per_second']:.1f} tok/s")
-    print(f"  VRAM used:  {vram_snapshot['used_mb']} MB")
+    print(f"  VRAM baseline: {vram_baseline_used} MB")
+    print(f"  VRAM loaded:   {vram_loaded_used} MB")
+    print(f"  VRAM peak:     {vram_peak_used} MB")
 
 
 def main() -> None:

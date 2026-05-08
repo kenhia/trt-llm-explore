@@ -8,6 +8,7 @@ from pathlib import Path
 CONVERTER_PATHS: dict[str, str] = {
     "llama": "/app/examples/llama/convert_checkpoint.py",
     "qwen": "/app/examples/qwen/convert_checkpoint.py",
+    "phi": "/app/examples/phi/convert_checkpoint.py",
 }
 
 TRITON_IMAGE = "nvcr.io/nvidia/tritonserver:25.05-trtllm-python-py3"
@@ -23,6 +24,14 @@ PIPELINE_NAMES = [
     "tensorrt_llm",
     "postprocessing",
     "tensorrt_llm_bls",
+    "ensemble",
+]
+
+MULTIMODAL_PIPELINE_NAMES = [
+    "preprocessing",
+    "tensorrt_llm",
+    "postprocessing",
+    "multimodal_encoders",
     "ensemble",
 ]
 
@@ -90,3 +99,35 @@ def get_vram_usage() -> tuple[int, int]:
         return int(used.strip()), int(total.strip())
     except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
         return 0, 0
+
+
+def compute_percentiles(values: list[float]) -> dict[str, float]:
+    """Compute mean, p50, p95, p99 from a list of float values.
+
+    Raises ValueError if values is empty.
+    """
+    if not values:
+        raise ValueError("Cannot compute percentiles of empty list")
+
+    import statistics
+
+    sorted_vals = sorted(values)
+    n = len(sorted_vals)
+    return {
+        "mean": statistics.mean(sorted_vals),
+        "p50": _interpolated_percentile(sorted_vals, n, 50),
+        "p95": _interpolated_percentile(sorted_vals, n, 95),
+        "p99": _interpolated_percentile(sorted_vals, n, 99),
+    }
+
+
+def _interpolated_percentile(sorted_data: list[float], n: int, p: float) -> float:
+    """Calculate interpolated p-th percentile from pre-sorted data."""
+    if n == 1:
+        return sorted_data[0]
+    k = (p / 100.0) * (n - 1)
+    f = int(k)
+    c = k - f
+    if f + 1 < n:
+        return sorted_data[f] + c * (sorted_data[f + 1] - sorted_data[f])
+    return sorted_data[f]

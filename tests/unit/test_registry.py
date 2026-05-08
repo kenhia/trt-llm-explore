@@ -305,3 +305,54 @@ class TestQuantValidation:
         config = self._make_model(quant="fp8")
         # No quantize_args or calib_size — should not raise
         validate_model("minimal-fp8", config)
+
+
+class TestPhiArchitecture:
+    """Tests for Phi architecture validation in registry (T007)."""
+
+    def test_phi_architecture_validates(self):
+        config = {
+            "hf_repo": "microsoft/Phi-3.5-mini-instruct",
+            "gated": False,
+            "architecture": "phi",
+            "dtype": "float16",
+            "quant": "none",
+            "max_batch_size": 4,
+            "max_input_len": 2048,
+            "max_seq_len": 4096,
+            "expected_vram_gb": 8,
+            "capabilities": ["chat"],
+        }
+        # Should not raise — phi is now a known architecture
+        validate_model("phi-3_5-mini-fp16", config)
+
+    def test_phi_in_known_architectures(self):
+        from src.registry import KNOWN_ARCHITECTURES
+
+        assert "phi" in KNOWN_ARCHITECTURES
+
+    def test_phi_converter_path_exists(self):
+        from src.common import CONVERTER_PATHS
+
+        assert "phi" in CONVERTER_PATHS
+        assert "phi" in CONVERTER_PATHS["phi"]
+
+    def test_phi_model_loads_from_toml(self, tmp_path):
+        toml_text = textwrap.dedent("""\
+            [models.phi-test]
+            hf_repo = "microsoft/Phi-3.5-mini-instruct"
+            gated = false
+            architecture = "phi"
+            dtype = "float16"
+            quant = "none"
+            max_batch_size = 4
+            max_input_len = 2048
+            max_seq_len = 4096
+            expected_vram_gb = 8
+            capabilities = ["chat"]
+        """)
+        path = tmp_path / "phi.toml"
+        path.write_text(toml_text)
+        models = load_registry(path)
+        assert "phi-test" in models
+        assert models["phi-test"]["architecture"] == "phi"

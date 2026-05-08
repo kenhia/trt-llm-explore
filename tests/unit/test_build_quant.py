@@ -343,3 +343,97 @@ class TestBuildFlags:
         cmd_str = mock_run.call_args[0][0][-1]
         assert "pip install" in cmd_str
         assert "hf_xet" in cmd_str
+
+
+class TestMistralBuild:
+    """Tests for Mistral architecture (uses llama converter) — T008."""
+
+    @patch("src.build.is_serving_container_running", return_value=False)
+    @patch("src.build.run_trtllm_build", return_value=["--flag", "value"])
+    @patch("src.build.run_converter")
+    @patch("src.build.run_quantize")
+    @patch("src.build.download_weights")
+    @patch("src.build._fix_ownership")
+    @patch("src.build.write_build_metadata")
+    @patch("src.build.resolve_trtllm_home")
+    @patch("src.build.load_registry")
+    def test_mistral_uses_llama_converter(
+        self,
+        mock_registry,
+        mock_home,
+        mock_metadata,
+        mock_fix,
+        mock_download,
+        mock_quantize,
+        mock_converter,
+        mock_build,
+        mock_serving,
+        tmp_path,
+    ):
+        """Mistral with architecture=llama should use the llama converter."""
+        mock_home.return_value = tmp_path
+        (tmp_path / "engines" / "mistral-7b-fp16").mkdir(parents=True)
+        mock_registry.return_value = {
+            "mistral-7b-fp16": {
+                "hf_repo": "mistralai/Mistral-7B-Instruct-v0.3",
+                "gated": False,
+                "architecture": "llama",
+                "dtype": "float16",
+                "quant": "none",
+                "max_batch_size": 4,
+                "max_input_len": 2048,
+                "max_seq_len": 4096,
+                "expected_vram_gb": 14,
+                "capabilities": ["chat"],
+            }
+        }
+
+        build("mistral-7b-fp16")
+
+        mock_converter.assert_called_once()
+        mock_quantize.assert_not_called()
+
+    @patch("src.build.is_serving_container_running", return_value=False)
+    @patch("src.build.run_trtllm_build", return_value=["--flag", "value"])
+    @patch("src.build.run_converter")
+    @patch("src.build.run_quantize")
+    @patch("src.build.download_weights")
+    @patch("src.build._fix_ownership")
+    @patch("src.build.write_build_metadata")
+    @patch("src.build.resolve_trtllm_home")
+    @patch("src.build.load_registry")
+    def test_phi_uses_phi_converter(
+        self,
+        mock_registry,
+        mock_home,
+        mock_metadata,
+        mock_fix,
+        mock_download,
+        mock_quantize,
+        mock_converter,
+        mock_build,
+        mock_serving,
+        tmp_path,
+    ):
+        """Phi with architecture=phi should use the phi converter."""
+        mock_home.return_value = tmp_path
+        (tmp_path / "engines" / "phi-3_5-mini-fp16").mkdir(parents=True)
+        mock_registry.return_value = {
+            "phi-3_5-mini-fp16": {
+                "hf_repo": "microsoft/Phi-3.5-mini-instruct",
+                "gated": False,
+                "architecture": "phi",
+                "dtype": "float16",
+                "quant": "none",
+                "max_batch_size": 4,
+                "max_input_len": 2048,
+                "max_seq_len": 4096,
+                "expected_vram_gb": 8,
+                "capabilities": ["chat"],
+            }
+        }
+
+        build("phi-3_5-mini-fp16")
+
+        mock_converter.assert_called_once()
+        mock_quantize.assert_not_called()

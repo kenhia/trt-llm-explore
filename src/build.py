@@ -227,6 +227,11 @@ def run_trtllm_build(model_key: str, config: dict, trtllm_home: Path) -> list[st
     container_ckpt_dir = f"/workspace/trtllm/engines/{model_key}/ckpt"
     container_engine_dir = f"/workspace/trtllm/engines/{model_key}"
 
+    # For vision models, LLM engine goes into a subdirectory
+    is_vision = "vision" in config.get("capabilities", [])
+    if is_vision:
+        container_engine_dir = f"/workspace/trtllm/engines/{model_key}/llm"
+
     # Use 'auto' gemm plugin for quantized models so TRT-LLM
     # picks FP8/INT4 kernels instead of forcing FP16 dequantization
     gemm_plugin = "auto" if config["quant"] != "none" else config["dtype"]
@@ -245,6 +250,10 @@ def run_trtllm_build(model_key: str, config: dict, trtllm_home: Path) -> list[st
         "--max_seq_len",
         str(config["max_seq_len"]),
     ]
+
+    # Vision models need --max_multimodal_len
+    if is_vision and "max_multimodal_len" in config:
+        build_flags.extend(["--max_multimodal_len", str(config["max_multimodal_len"])])
 
     print(f"Building TRT-LLM engine for {model_key}...")
 
@@ -275,6 +284,68 @@ def run_trtllm_build(model_key: str, config: dict, trtllm_home: Path) -> list[st
         sys.exit(1)
 
     return build_flags
+
+
+def run_vision_encoder_build(model_key: str, config: dict, trtllm_home: Path) -> None:
+    """Build the vision encoder engine using build_multimodal_engine.py.
+
+    This is stage 2 of the two-stage vision model build pipeline.
+    """
+    vision_type = config.get("vision_type", "llava")
+    container_model_dir = f"/workspace/trtllm/models/{model_key}"
+    container_vision_dir = f"/workspace/trtllm/engines/{model_key}/vision"
+
+    print(f"Building vision encoder for {model_key} (type={vision_type})...")
+
+    # Some vision types need extra pip packages (e.g. qwen2_vl needs qwen-vl-utils).
+    # The container ships requirements files for these at /app/all_models/multimodal/.
+    requirements_map = {
+        "qwen2_vl": "/app/all_models/multimodal/requirements-qwen2vl.txt",
+        "llava_onevision": (
+            "/app/all_models/multimodal/requirements-llava-onevision.txt"
+        ),
+        "mllama": "/app/all_models/multimodal/requirements-mllama.txt",
+    }
+
+    build_cmd = (
+        "python3 /app/examples/multimodal/build_multimodal_engine.py"
+        f" --model_type {vision_type}"
+        f" --model_path {container_model_dir}"
+        f" --output_dir {container_vision_dir}"
+    )
+
+    req_file = requirements_map.get(vision_type)
+    if req_file:
+        shell_cmd = f"pip install -q -r {req_file} && {build_cmd}"
+    else:
+        shell_cmd = build_cmd
+
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--gpus",
+        "all",
+        "--ipc=host",
+        "--ulimit",
+        "memlock=-1",
+        "--ulimit",
+        "stack=67108864",
+        "-v",
+        f"{trtllm_home}:/workspace/trtllm",
+        TRITON_IMAGE,
+        "bash",
+        "-c",
+        shell_cmd,
+    ]
+
+    result = subprocess.run(cmd)
+    if result.returncode != 0:
+        print(
+            format_error(f"Vision encoder build failed for {model_key}"),
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 def write_build_metadata(
@@ -355,6 +426,12 @@ def build(model_key: str) -> None:
     # Run trtllm-build
     build_flags = run_trtllm_build(model_key, config, trtllm_home)
     _fix_ownership(trtllm_home, f"engines/{model_key}")
+
+    # Vision models: build vision encoder (stage 2)
+    is_vision = "vision" in config.get("capabilities", [])
+    if is_vision:
+        run_vision_encoder_build(model_key, config, trtllm_home)
+        _fix_ownership(trtllm_home, f"engines/{model_key}")
 
     # Write metadata
     write_build_metadata(model_key, config, trtllm_home, build_flags, converter)

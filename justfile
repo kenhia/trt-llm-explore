@@ -84,6 +84,14 @@ eval-latency model_key suite="":
 compare +model_keys:
     uv run python -m src.eval_compare {{model_keys}}
 
+# Run throughput evaluation at concurrency levels 1, 2, 4
+eval-throughput model_key suite="":
+    uv run python -m src.eval_throughput {{model_key}} {{ if suite != "" { "--suite " + suite } else { "" } }}
+
+# Run vision model evaluation with image+prompt pairs
+eval-vision model_key suite="":
+    uv run python -m src.eval_vision {{model_key}} {{ if suite != "" { "--suite " + suite } else { "" } }}
+
 # Check GPU VRAM usage
 vram:
     @nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader | awk -F',' '{printf "Used: %s MiB / %s MiB (%.1f%%)\n", $1, $2, ($1/$2)*100}'

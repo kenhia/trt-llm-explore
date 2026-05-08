@@ -3,8 +3,10 @@
 TRT-LLM Model Exploration Harness for NVIDIA RTX 5090 (32 GB VRAM).
 
 A config-driven CLI harness for building, serving, chatting with, and evaluating
-TRT-LLM models via Triton Inference Server. All operations are driven by a TOML
-model registry and exposed as `just` recipes.
+TRT-LLM models via Triton Inference Server. Supports multiple architectures
+(Llama, Qwen, Phi, Mistral), throughput testing, VRAM profiling, and vision
+models. All operations are driven by a TOML model registry and exposed as
+`just` recipes.
 
 ## Prerequisites
 
@@ -63,6 +65,8 @@ just down
 | `just unload <key>` | Unload model from Triton |
 | `just chat <key>` | Start interactive chat |
 | `just eval-latency <key> [suite]` | Run latency evaluation |
+| `just eval-throughput <key> [suite]` | Run throughput evaluation (concurrency 1/2/4) |
+| `just eval-vision <key> [suite]` | Run vision model evaluation |
 | `just compare <key1> <key2> [...]` | Generate comparison report |
 | `just vram` | Check GPU VRAM usage |
 
@@ -85,6 +89,17 @@ just check
 See [docs/setup.md](docs/setup.md) for environment setup and
 [docs/usage.md](docs/usage.md) for detailed usage instructions.
 
+## Supported Architectures
+
+| Architecture | Models | Converter |
+|-------------|--------|-----------|
+| `llama` | Llama 3.1, Mistral 7B, LLaVA 1.5 | `llama/convert_checkpoint.py` |
+| `qwen` | Qwen2.5 Coder, Qwen2-VL | `qwen/convert_checkpoint.py` |
+| `phi` | Phi-3.5 mini | `phi/convert_checkpoint.py` |
+
+Vision models (LLaVA 1.5, Qwen2-VL) use a two-stage build with an additional
+vision encoder step. See [docs/usage.md](docs/usage.md) for details.
+
 ## Quantization Support
 
 Models can be built with different quantization formats for VRAM/latency tradeoffs:
@@ -101,13 +116,15 @@ for registry examples and comparison workflow.
 ```
 src/
 ├── registry.py          # TOML registry loader, validator, CLI
-├── build.py             # Engine build orchestration (Docker)
+├── build.py             # Engine build orchestration (Docker, vision two-stage)
 ├── setup_repo.py        # Model repo template setup + validation
 ├── chat.py              # Interactive CLI chat (KServe v2 generate)
-├── eval_latency.py      # Latency measurement with prompt suites
-├── eval_compare.py      # Comparison report generation
+├── eval_latency.py      # Latency measurement with VRAM profiling
+├── eval_throughput.py   # Throughput testing at concurrency levels 1/2/4
+├── eval_vision.py       # Vision model evaluation (image+prompt pairs)
+├── eval_compare.py      # Comparison report generation (latency, throughput, VRAM)
 ├── triton_client.py     # KServe v2 model load/unload
-└── common.py            # Shared utilities
+└── common.py            # Shared utilities (CONVERTER_PATHS, percentiles, VRAM)
 
 tests/
 ├── unit/                # Unit tests (run with uv run pytest)

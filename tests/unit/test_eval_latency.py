@@ -214,3 +214,82 @@ class TestResolveSuite:
         with patch("src.eval_latency.PROMPTS_DIR", tmp_path):
             with pytest.raises(SystemExit):
                 resolve_suite("nonexistent-suite")
+
+
+# --- T021: VRAM profile integration in eval_latency ---
+
+
+class TestVramProfileInLatency:
+    """Tests for VRAM profile and eval_type fields in eval_latency output."""
+
+    @patch("src.eval_latency.get_vram_usage")
+    @patch("src.eval_latency.requests.post")
+    def test_result_includes_vram_profile(self, mock_post, mock_vram, tmp_path):
+        """Result JSON includes vram_profile with baseline, loaded, peak."""
+        from src.eval_latency import run_eval
+
+        # Three calls: baseline, loaded, peak
+        mock_vram.side_effect = [(800, 32768), (16000, 32768), (17000, 32768)]
+
+        mock_resp = mock_post.return_value
+        mock_resp.status_code = 200
+        mock_resp.raise_for_status.return_value = None
+        mock_resp.json.return_value = {"text_output": "hello world response"}
+
+        suite_file = tmp_path / "test.json"
+        suite_file.write_text(
+            json.dumps(
+                {
+                    "name": "test",
+                    "version": "1",
+                    "prompts": ["prompt1", "prompt2", "prompt3"],
+                    "warmup_count": 1,
+                }
+            )
+        )
+
+        with patch("src.eval_latency.generate_result_path") as mock_path:
+            result_file = tmp_path / "result.json"
+            mock_path.return_value = result_file
+            run_eval("test-model", prompt_suite=suite_file)
+
+        data = json.loads(result_file.read_text())
+        assert "vram_profile" in data
+        vp = data["vram_profile"]
+        assert vp["vram_baseline_mb"] == 800
+        assert vp["vram_loaded_mb"] == 16000
+        assert vp["vram_peak_mb"] == 17000
+        assert vp["vram_total_mb"] == 32768
+
+    @patch("src.eval_latency.get_vram_usage")
+    @patch("src.eval_latency.requests.post")
+    def test_result_includes_eval_type(self, mock_post, mock_vram, tmp_path):
+        """Result JSON includes eval_type: 'latency'."""
+        from src.eval_latency import run_eval
+
+        mock_vram.return_value = (1000, 32768)
+
+        mock_resp = mock_post.return_value
+        mock_resp.status_code = 200
+        mock_resp.raise_for_status.return_value = None
+        mock_resp.json.return_value = {"text_output": "hello world response"}
+
+        suite_file = tmp_path / "test.json"
+        suite_file.write_text(
+            json.dumps(
+                {
+                    "name": "test",
+                    "version": "1",
+                    "prompts": ["prompt1", "prompt2", "prompt3"],
+                    "warmup_count": 1,
+                }
+            )
+        )
+
+        with patch("src.eval_latency.generate_result_path") as mock_path:
+            result_file = tmp_path / "result.json"
+            mock_path.return_value = result_file
+            run_eval("test-model", prompt_suite=suite_file)
+
+        data = json.loads(result_file.read_text())
+        assert data["eval_type"] == "latency"

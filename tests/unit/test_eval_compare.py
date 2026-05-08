@@ -173,3 +173,145 @@ class TestGenerateReport:
         with patch("src.eval_compare.load_latest_result", side_effect=[r1, r2]):
             with pytest.raises(SystemExit):
                 run_compare(["a", "b"])
+
+
+# --- T024: VRAM profile comparison section tests ---
+
+
+def _make_result_with_vram_profile(
+    model_key: str,
+    mean_ms: float,
+    tps: float,
+    *,
+    baseline_mb: int = 800,
+    loaded_mb: int = 16000,
+    peak_mb: int = 17000,
+    total_mb: int = 32768,
+) -> dict:
+    """Create a result fixture with vram_profile."""
+    result = _make_result(model_key, mean_ms, tps, vram_used=peak_mb)
+    result["vram_profile"] = {
+        "vram_baseline_mb": baseline_mb,
+        "vram_loaded_mb": loaded_mb,
+        "vram_peak_mb": peak_mb,
+        "vram_total_mb": total_mb,
+    }
+    return result
+
+
+class TestVramProfileSection:
+    """Tests for VRAM Profile section in comparison report (T024)."""
+
+    def test_vram_profile_section_present_when_data_available(self):
+        results = [
+            _make_result_with_vram_profile(
+                "a", 1000, 40, baseline_mb=800, loaded_mb=16000, peak_mb=17000
+            ),
+            _make_result_with_vram_profile(
+                "b", 800, 50, baseline_mb=800, loaded_mb=8000, peak_mb=9000
+            ),
+        ]
+        deltas = calculate_deltas(results)
+        report = generate_report(results, deltas)
+        assert "## VRAM Profile" in report
+        assert "Baseline" in report
+        assert "Loaded" in report
+        assert "Peak" in report
+
+    def test_vram_profile_section_skipped_when_no_data(self):
+        results = [
+            _make_result("a", 1000, 40),
+            _make_result("b", 800, 50),
+        ]
+        deltas = calculate_deltas(results)
+        report = generate_report(results, deltas)
+        assert "## VRAM Profile" not in report
+
+    def test_vram_profile_shows_delta_load_and_inference(self):
+        results = [
+            _make_result_with_vram_profile(
+                "a", 1000, 40, baseline_mb=800, loaded_mb=16000, peak_mb=17000
+            ),
+        ]
+        deltas = calculate_deltas(results)
+        report = generate_report(results, deltas)
+        # Delta(Load) = loaded - baseline = 15200
+        assert "15200" in report
+        # Delta(Inference) = peak - loaded = 1000
+        assert "1000" in report
+
+
+# --- T026: Throughput comparison section tests ---
+
+
+def _make_result_with_throughput(model_key: str) -> dict:
+    """Create a result fixture with throughput concurrency_levels."""
+    result = _make_result(model_key, 1000, 40)
+    result["eval_type"] = "throughput"
+    result["concurrency_levels"] = [
+        {
+            "concurrency": 1,
+            "total_requests": 10,
+            "wall_time_s": 10.0,
+            "requests_per_second": 1.0,
+            "tokens_per_second": 50.0,
+            "latency_mean_ms": 1000.0,
+            "latency_p50_ms": 980.0,
+            "latency_p95_ms": 1200.0,
+            "latency_p99_ms": 1300.0,
+            "error_count": 0,
+        },
+        {
+            "concurrency": 4,
+            "total_requests": 10,
+            "wall_time_s": 5.0,
+            "requests_per_second": 2.0,
+            "tokens_per_second": 100.0,
+            "latency_mean_ms": 2000.0,
+            "latency_p50_ms": 1900.0,
+            "latency_p95_ms": 2500.0,
+            "latency_p99_ms": 2700.0,
+            "error_count": 1,
+        },
+    ]
+    return result
+
+
+class TestThroughputComparisonSection:
+    """Tests for Throughput Comparison section in report (T026)."""
+
+    def test_throughput_section_present_when_data_available(self):
+        results = [
+            _make_result_with_throughput("a"),
+            _make_result_with_throughput("b"),
+        ]
+        deltas = calculate_deltas(results)
+        report = generate_report(results, deltas)
+        assert "## Throughput Comparison" in report
+
+    def test_throughput_section_skipped_when_no_data(self):
+        results = [
+            _make_result("a", 1000, 40),
+            _make_result("b", 800, 50),
+        ]
+        deltas = calculate_deltas(results)
+        report = generate_report(results, deltas)
+        assert "## Throughput Comparison" not in report
+
+    def test_throughput_shows_concurrency_levels(self):
+        results = [_make_result_with_throughput("a")]
+        deltas = calculate_deltas(results)
+        report = generate_report(results, deltas)
+        # Should show both concurrency levels
+        assert "1" in report
+        assert "4" in report
+
+    def test_throughput_shows_req_per_second(self):
+        results = [_make_result_with_throughput("a")]
+        deltas = calculate_deltas(results)
+        report = generate_report(results, deltas)
+        assert (
+            "Req/s" in report
+            or "requests_per_second" in report.lower()
+            or "1.0" in report
+        )

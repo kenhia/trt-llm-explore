@@ -6,7 +6,7 @@ import time
 
 import requests
 
-from src.common import PIPELINE_NAMES, format_error
+from src.common import MULTIMODAL_PIPELINE_NAMES, PIPELINE_NAMES, format_error
 
 TRITON_URL = "http://localhost:8000"
 
@@ -54,10 +54,16 @@ def get_available_vram_gb() -> float | None:
         return None
 
 
-def load_model(model_key: str, expected_vram_gb: int | None = None) -> None:
-    """Load a model's 5-component pipeline in dependency order.
+def load_model(
+    model_key: str,
+    expected_vram_gb: int | None = None,
+    *,
+    is_vision: bool = False,
+) -> None:
+    """Load a model's pipeline components in dependency order.
 
     Checks VRAM availability if expected_vram_gb is provided.
+    Vision models use the multimodal pipeline (no tensorrt_llm_bls).
     """
     if not is_server_healthy():
         print(
@@ -83,7 +89,8 @@ def load_model(model_key: str, expected_vram_gb: int | None = None) -> None:
             )
             sys.exit(1)
 
-    for pipeline in PIPELINE_NAMES:
+    pipeline_names = MULTIMODAL_PIPELINE_NAMES if is_vision else PIPELINE_NAMES
+    for pipeline in pipeline_names:
         component = f"{pipeline}_{model_key}"
         print(f"Loading {component}...")
 
@@ -120,8 +127,8 @@ def load_model(model_key: str, expected_vram_gb: int | None = None) -> None:
     print(f"\nModel {model_key} loaded successfully")
 
 
-def unload_model(model_key: str) -> None:
-    """Unload a model's 5-component pipeline in reverse dependency order."""
+def unload_model(model_key: str, *, is_vision: bool = False) -> None:
+    """Unload a model's pipeline components in reverse dependency order."""
     if not is_server_healthy():
         print(
             format_error(
@@ -132,7 +139,8 @@ def unload_model(model_key: str) -> None:
         )
         sys.exit(1)
 
-    for pipeline in reversed(PIPELINE_NAMES):
+    pipeline_names = MULTIMODAL_PIPELINE_NAMES if is_vision else PIPELINE_NAMES
+    for pipeline in reversed(pipeline_names):
         component = f"{pipeline}_{model_key}"
         print(f"Unloading {component}...")
 
@@ -160,15 +168,21 @@ def main() -> None:
     model_key = sys.argv[2]
 
     if command == "load":
-        # Load registry to get expected_vram_gb
+        # Load registry to get expected_vram_gb and capabilities
         from src.registry import load_registry
 
         models = load_registry()
         config = models.get(model_key)
         expected_vram = config.get("expected_vram_gb") if config else None
-        load_model(model_key, expected_vram_gb=expected_vram)
+        vision = "vision" in config.get("capabilities", []) if config else False
+        load_model(model_key, expected_vram_gb=expected_vram, is_vision=vision)
     elif command == "unload":
-        unload_model(model_key)
+        from src.registry import load_registry
+
+        models = load_registry()
+        config = models.get(model_key)
+        vision = "vision" in config.get("capabilities", []) if config else False
+        unload_model(model_key, is_vision=vision)
     else:
         print(format_error(f"Unknown command: {command}"), file=sys.stderr)
         sys.exit(1)

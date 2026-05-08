@@ -1,0 +1,28 @@
+{
+  "name": "vision-basic",
+  "version": "001",
+  "capability": "vision",
+  "warmup_count": 1,
+  "prompts": [
+    {
+      "image": "prompts/images/sample_chart.png",
+      "text": "Describe what you see in this image."
+    },
+    {
+      "image": "prompts/images/sample_diagram.png",
+      "text": "What does this diagram show?"
+    },
+    {
+      "image": "prompts/images/sample_photo.jpg",
+      "text": "Describe the main subject of this photograph."
+    },
+    {
+      "image": "prompts/images/sample_chart.png",
+      "text": "What data is being presented in this chart?"
+    },
+    {
+      "image": "prompts/images/sample_diagram.png",
+      "text": "Explain the components shown in this diagram."
+    }
+  ]
+}

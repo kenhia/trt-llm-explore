@@ -8,7 +8,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from src.common import PIPELINE_NAMES, TRITON_IMAGE, format_error, resolve_trtllm_home
+from src.common import (
+    MULTIMODAL_PIPELINE_NAMES,
+    PIPELINE_NAMES,
+    TRITON_IMAGE,
+    format_error,
+    resolve_trtllm_home,
+)
 from src.registry import load_registry, validate_model
 
 
@@ -36,6 +42,11 @@ def build_variable_map(
     container_engine_dir = f"/workspace/trtllm/engines/{model_key}"
     container_model_dir = f"/workspace/trtllm/models/{model_key}"
 
+    is_vision = "vision" in config.get("capabilities", [])
+
+    # Vision models keep LLM engine in a subdirectory
+    engine_dir = f"{container_engine_dir}/llm" if is_vision else container_engine_dir
+
     return {
         # --- Common (documented) ---
         "${triton_max_batch_size}": str(config["max_batch_size"]),
@@ -52,19 +63,25 @@ def build_variable_map(
         "${bls_instance_count}": "1",
         "${accumulate_tokens}": "false",
         "${tensorrt_llm_draft_model_name}": "",
-        "${multimodal_encoders_name}": "",
+        "${multimodal_encoders_name}": generate_pipeline_dir_name(
+            "multimodal_encoders", model_key
+        )
+        if is_vision
+        else "",
         # --- Per-pipeline ---
-        "${engine_dir}": container_engine_dir,
+        "${engine_dir}": engine_dir,
         "${tokenizer_dir}": container_model_dir,
-        "${multimodal_model_path}": "",
+        "${multimodal_model_path}": f"{container_engine_dir}/vision"
+        if is_vision
+        else "",
         "${max_num_images}": "1",
         "${add_special_tokens}": "true",
         "${enable_kv_cache_reuse}": "false",
         "${tensorrt_llm_model_name}": generate_pipeline_dir_name(
             "tensorrt_llm", model_key
         ),
-        "${vision_engine_dir}": "",
-        "${hf_model_path}": "",
+        "${vision_engine_dir}": f"{container_engine_dir}/vision" if is_vision else "",
+        "${hf_model_path}": container_model_dir if is_vision else "",
         # --- tensorrt_llm backend (25.05 template) ---
         "${max_beam_width}": "1",
         "${encoder_engine_dir}": "",
@@ -72,7 +89,7 @@ def build_variable_map(
         "${max_attention_window_size}": "",
         "${sink_token_length}": "",
         "${batch_scheduler_policy}": "guaranteed_no_evict",
-        "${kv_cache_free_gpu_mem_fraction}": "0.90",
+        "${kv_cache_free_gpu_mem_fraction}": "0.80" if is_vision else "0.90",
         "${cross_kv_cache_fraction}": "",
         "${kv_cache_host_memory_bytes}": "",
         "${kv_cache_onboard_blocks}": "true",
@@ -136,6 +153,33 @@ def extract_templates(tmp_dir: Path) -> None:
         sys.exit(1)
 
 
+def extract_multimodal_templates(tmp_dir: Path) -> None:
+    """Extract multimodal model repo templates from the Triton container."""
+    print("Extracting multimodal templates from Triton container...")
+    uid_gid = f"{os.getuid()}:{os.getgid()}"
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--user",
+            uid_gid,
+            "-v",
+            f"{tmp_dir}:/out",
+            TRITON_IMAGE,
+            "bash",
+            "-c",
+            "cp -r /app/all_models/multimodal/. /out/",
+        ],
+    )
+    if result.returncode != 0:
+        print(
+            format_error("Failed to extract multimodal templates from container"),
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
 def update_cross_references(pipeline_dir: Path, pipeline: str, model_key: str) -> None:
     """Update cross-references in config files and Python scripts.
 
@@ -155,6 +199,7 @@ def update_cross_references(pipeline_dir: Path, pipeline: str, model_key: str) -
         "postprocessing": "postprocessing",
         "tensorrt_llm": "tensorrt_llm",
         "ensemble": "ensemble",
+        "multimodal_encoders": "multimodal_encoders",
     }
 
     suffixed_names = {
@@ -225,7 +270,15 @@ def setup_model_repo(model_key: str) -> None:
 
     # Check engine exists
     engine_dir = trtllm_home / "engines" / model_key
-    if not engine_dir.is_dir() or not (engine_dir / "rank0.engine").is_file():
+    is_vision = "vision" in config.get("capabilities", [])
+
+    if is_vision:
+        # Vision models have LLM engine in a subdirectory
+        engine_check = engine_dir / "llm" / "rank0.engine"
+    else:
+        engine_check = engine_dir / "rank0.engine"
+
+    if not engine_dir.is_dir() or not engine_check.is_file():
         print(
             format_error(
                 f"Engine not found at {engine_dir}",
@@ -237,14 +290,24 @@ def setup_model_repo(model_key: str) -> None:
 
     model_repo = trtllm_home / "model_repo"
     variables = build_variable_map(model_key, config, trtllm_home)
+    pipeline_names = MULTIMODAL_PIPELINE_NAMES if is_vision else PIPELINE_NAMES
 
     # Extract templates to a temp dir
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
-        extract_templates(tmp_path)
+
+        if is_vision:
+            # Vision models need standard pipelines (preprocessing, tensorrt_llm,
+            # postprocessing) plus multimodal-specific ones (ensemble,
+            # multimodal_encoders). Extract standard first, then overlay multimodal
+            # templates (multimodal ensemble replaces the standard one).
+            extract_templates(tmp_path)
+            extract_multimodal_templates(tmp_path)
+        else:
+            extract_templates(tmp_path)
 
         # Process each pipeline
-        for pipeline in PIPELINE_NAMES:
+        for pipeline in pipeline_names:
             src_dir = tmp_path / pipeline
             if not src_dir.is_dir():
                 print(
@@ -282,8 +345,10 @@ def setup_model_repo(model_key: str) -> None:
 
             shutil.copytree(src_dir, dest_dir)
 
-            # Substitute variables in all text files
-            for file_path in dest_dir.rglob("*"):
+            # Substitute variables in config files only.
+            # Python files (.py) use ${...} tokens as sentinel values
+            # in assertions — substituting them would break the checks.
+            for file_path in dest_dir.rglob("*.pbtxt"):
                 if not file_path.is_file():
                     continue
                 try:
@@ -304,7 +369,7 @@ def setup_model_repo(model_key: str) -> None:
     # Only scan .pbtxt files; .py files contain legitimate ${} patterns
     print("\nValidating model repo...")
     all_unresolved = []
-    for pipeline in PIPELINE_NAMES:
+    for pipeline in pipeline_names:
         dir_name = generate_pipeline_dir_name(pipeline, model_key)
         dest_dir = model_repo / dir_name
         for file_path in dest_dir.rglob("*.pbtxt"):

@@ -8,7 +8,7 @@
 [models.your-model-key]
 hf_repo = "org/model-name"
 gated = false
-architecture = "llama"    # or "qwen"
+architecture = "llama"    # or "qwen", "phi"
 dtype = "float16"
 quant = "none"
 max_batch_size = 4
@@ -95,7 +95,8 @@ Results are written to `results/<model-key>/<timestamp>.json` with:
 
 - Per-prompt timing (response time, token count, tokens/second)
 - Aggregate statistics (mean, p50, p95, p99)
-- VRAM usage snapshot
+- VRAM profile (baseline, loaded, peak memory)
+- `eval_type: "latency"` field for result identification
 - Suite metadata for traceability
 
 ### Prompt Suites
@@ -167,9 +168,89 @@ Generates a Markdown report in `results/comparisons/` with:
 - Side-by-side latency metrics (mean, p50, p95, p99)
 - Throughput comparison (tokens/second)
 - VRAM usage comparison
+- VRAM Profile section (baseline/loaded/peak per model, when available)
+- Throughput Comparison section (per-concurrency req/s and latency, when available)
 - Per-metric winner recommendations
 
 The first model key is treated as the baseline for percentage deltas.
+
+## Throughput Evaluation
+
+Measure requests/second and latency under concurrent load at fixed concurrency
+levels (1, 2, 4):
+
+```bash
+just eval-throughput your-model-key
+```
+
+Results are written to `results/<model-key>/<timestamp>.json` with:
+
+- Per-concurrency-level metrics (req/s, tokens/s, latency percentiles)
+- Error counts per level
+- `eval_type: "throughput"` field
+- VRAM profile
+
+Use a specific suite:
+
+```bash
+just eval-throughput your-model-key chat.001
+```
+
+## Vision Model Evaluation
+
+Evaluate vision-language models with image+prompt pairs:
+
+```bash
+just eval-vision your-vision-model
+```
+
+Results include per-image latency, model text responses, and VRAM profile.
+Vision models use the native Triton protocol (port 8000) rather than the
+OpenAI-compatible endpoint.
+
+Vision prompt suites use a different format with image file paths:
+
+```json
+{
+  "name": "vision-basic",
+  "version": "001",
+  "capability": "vision",
+  "prompts": [
+    {"image": "prompts/images/sample.png", "text": "Describe this image."}
+  ]
+}
+```
+
+### Vision Model Registry Entries
+
+Vision models require additional fields:
+
+```toml
+[models.llava-1_5-7b-fp16]
+hf_repo = "llava-hf/llava-1.5-7b-hf"
+architecture = "llama"
+capabilities = ["vision"]
+vision_type = "llava"
+max_multimodal_len = 576
+```
+
+```toml
+[models.qwen2-vl-7b-fp16]
+hf_repo = "Qwen/Qwen2-VL-7B-Instruct"
+architecture = "qwen"
+capabilities = ["vision"]
+vision_type = "qwen2_vl"
+max_multimodal_len = 4096
+```
+
+The `vision_type` determines the evaluation protocol:
+- `llava` — uses CLIP-preprocessed tensors via v2 infer binary protocol
+- `qwen2_vl` — uses base64 JPEG data URI via the `/generate` endpoint
+  (Triton preprocessing handles image decoding internally)
+
+Building a vision model triggers a two-stage pipeline:
+1. LLM engine build (standard converter + trtllm-build)
+2. Vision encoder build (`build_multimodal_engine.py`)
 
 ## VRAM Monitoring
 

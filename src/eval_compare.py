@@ -175,6 +175,57 @@ def generate_report(results: list[dict], deltas: list[dict]) -> str:
         lines.append(f"- **VRAM efficiency**: {model_keys[winner_idx]}")
 
     lines.append("")
+
+    # VRAM Profile section (T025) — only if any model has vram_profile
+    has_vram_profile = any(r.get("vram_profile") for r in results)
+    if has_vram_profile:
+        lines.append("## VRAM Profile")
+        lines.append("")
+        lines.append(
+            "| Model | Baseline | Loaded | Peak | Delta (Load) | Delta (Inference) |"
+        )
+        lines.append(
+            "|-------|----------|--------|------|---------------|-------------------|"
+        )
+        for result in results:
+            vp = result.get("vram_profile", {})
+            if vp:
+                baseline = vp.get("vram_baseline_mb", 0)
+                loaded = vp.get("vram_loaded_mb", 0)
+                peak = vp.get("vram_peak_mb", 0)
+                delta_load = loaded - baseline
+                delta_inf = peak - loaded
+                lines.append(
+                    f"| {result['model_key']} | {baseline} MB | {loaded} MB "
+                    f"| {peak} MB | +{delta_load} MB | +{delta_inf} MB |"
+                )
+            else:
+                lines.append(f"| {result['model_key']} | — | — | — | — | — |")
+        lines.append("")
+
+    # Throughput Comparison section (T027) — only if any model has throughput data
+    has_throughput = any(r.get("concurrency_levels") for r in results)
+    if has_throughput:
+        lines.append("## Throughput Comparison")
+        lines.append("")
+        lines.append(
+            "| Model | Concurrency | Req/s | Latency p50 | Latency p95 | Errors |"
+        )
+        lines.append(
+            "|-------|------------|-------|-------------|-------------|--------|"
+        )
+        for result in results:
+            levels = result.get("concurrency_levels", [])
+            for level in levels:
+                lines.append(
+                    f"| {result['model_key']} | {level['concurrency']} "
+                    f"| {level['requests_per_second']} "
+                    f"| {level['latency_p50_ms']:.0f}ms "
+                    f"| {level['latency_p95_ms']:.0f}ms "
+                    f"| {level['error_count']} |"
+                )
+        lines.append("")
+
     return "\n".join(lines)
 
 

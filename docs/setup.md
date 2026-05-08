@@ -131,3 +131,30 @@ max_seq_len = 4096
 expected_vram_gb = 6
 capabilities = ["chat", "code"]
 ```
+
+## Supported Architectures
+
+| Architecture | Converter Path | Notes |
+|--------------|---------------|-------|
+| `llama` | `/app/examples/llama/convert_checkpoint.py` | Also used for Mistral models |
+| `qwen` | `/app/examples/qwen/convert_checkpoint.py` | Qwen2 / Qwen2.5 family |
+| `phi` | `/app/examples/phi/convert_checkpoint.py` | Phi-2, Phi-3, Phi-3.5, Phi-4 |
+
+Mistral uses `architecture = "llama"` because TRT-LLM's llama converter
+handles Mistral natively (sliding window attention, different rope_theta).
+
+## Vision Model Build Prerequisites
+
+Vision models (e.g., LLaVA) use a two-stage build pipeline:
+
+1. **LLM engine**: Standard convert + trtllm-build (with `--max_multimodal_len`)
+2. **Vision encoder**: Built via `build_multimodal_engine.py --model_type <type>`
+
+Vision models use `/app/all_models/multimodal/` Triton templates instead of
+`/app/all_models/inflight_batcher_llm/`.
+
+The `capabilities = ["vision"]` and `vision_type` fields in `models.toml`
+trigger the two-stage build automatically. Supported vision types:
+
+- `llava` — LLaVA 1.5 (CLIP preprocessor, `max_multimodal_len = 576`)
+- `qwen2_vl` — Qwen2-VL (native image preprocessing, `max_multimodal_len = 4096`)

@@ -51,3 +51,68 @@ max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 6
 capabilities = ["chat"]
+
+[models.mistral-7b-fp16]
+hf_repo = "mistralai/Mistral-7B-Instruct-v0.3"
+gated = false
+architecture = "llama"
+dtype = "float16"
+quant = "none"
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 14
+capabilities = ["chat"]
+
+[models.phi-3_5-mini-fp16]
+hf_repo = "microsoft/Phi-3.5-mini-instruct"
+gated = false
+architecture = "phi"
+dtype = "float16"
+quant = "none"
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 8
+capabilities = ["chat"]
+
+[models.qwen2_5-coder-7b-fp8]
+hf_repo = "Qwen/Qwen2.5-Coder-7B-Instruct"
+gated = false
+architecture = "qwen"
+dtype = "float16"
+quant = "fp8"
+calib_size = 512
+max_batch_size = 4
+max_input_len = 2048
+max_seq_len = 4096
+expected_vram_gb = 5
+capabilities = ["chat", "code"]
+
+[models.llava-1_5-7b-fp16]
+hf_repo = "llava-hf/llava-1.5-7b-hf"
+gated = false
+architecture = "llama"
+dtype = "float16"
+quant = "none"
+max_batch_size = 1
+max_input_len = 2048
+max_seq_len = 2560
+max_multimodal_len = 576
+expected_vram_gb = 15
+capabilities = ["vision"]
+vision_type = "llava"
+
+[models.qwen2-vl-7b-fp16]
+hf_repo = "Qwen/Qwen2-VL-7B-Instruct"
+gated = false
+architecture = "qwen"
+dtype = "float16"
+quant = "none"
+max_batch_size = 1
+max_input_len = 2048
+max_seq_len = 4096
+max_multimodal_len = 4096
+expected_vram_gb = 22
+capabilities = ["vision"]
+vision_type = "qwen2_vl"
