@@ -10,7 +10,7 @@ import requests
 
 from src.common import compute_percentiles, get_vram_usage
 from src.eval_latency import load_prompt_suite, resolve_suite
-from src.triton_client import TRITON_URL
+from src.triton_client import TRITON_URL, get_co_resident_models
 
 CONCURRENCY_LEVELS = [1, 2, 4]
 DEFAULT_RESULTS_DIR = Path("results")
@@ -148,6 +148,9 @@ def run_throughput_eval(
     # VRAM peak (after all inference)
     peak_used, _ = get_vram_usage()
 
+    # Query co-resident models
+    co_resident = get_co_resident_models(model_key)
+
     eval_result = {
         "model_key": model_key,
         "eval_type": "throughput",
@@ -161,6 +164,9 @@ def run_throughput_eval(
             "vram_total_mb": vram_total,
         },
     }
+
+    if co_resident is not None:
+        eval_result["co_resident_models"] = co_resident
 
     # Write results
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")

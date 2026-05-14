@@ -83,18 +83,21 @@ The RTX 5090 has 32 GB VRAM. Every model and operation MUST
 respect this fixed constraint.
 
 - Every model registry entry MUST declare `expected_vram_gb`.
-- Only one FP16 engine may be loaded at a time. Loading a second
-  model MUST first unload the current one (EXPLICIT model-control
-  mode).
+- Models with `kv_cache_tokens` configured use deterministic,
+  absolute KV cache token budgets via `max_tokens_in_paged_kv_cache`.
+  Multiple models MAY be loaded simultaneously provided their
+  combined VRAM fits within 32 GB.
+- Models without `kv_cache_tokens` fall back to fraction-based
+  KV cache allocation and SHOULD be the only loaded model.
 - Evaluation scripts MUST check `nvidia-smi` VRAM availability
   before loading a model and report clearly if insufficient.
-- FP8/INT8/INT4 quantized variants that fit within budget for
-  multi-model scenarios MUST still declare their VRAM requirements
+- All model variants MUST declare their VRAM requirements
   in the registry.
 
 **Rationale**: GPU OOM errors present as misleading
 deserialization failures. Explicit VRAM budgeting prevents wasted
-build time and cryptic runtime errors.
+build time and cryptic runtime errors. Deterministic token budgets
+enable predictable multi-model serving.
 
 ### IV. Test-Driven Development (TDD)
 

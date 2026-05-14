@@ -158,13 +158,116 @@ def unload_model(model_key: str, *, is_vision: bool = False) -> None:
     print(f"\nModel {model_key} unloaded")
 
 
+def get_loaded_models() -> list[str] | None:
+    """Query Triton repository index for loaded model keys.
+
+    Returns a deduplicated list of model keys (without pipeline prefixes)
+    for models in READY state. Returns None if Triton is unreachable.
+    """
+    try:
+        resp = requests.post(
+            f"{TRITON_URL}/v2/repository/index",
+            json={},
+            timeout=5,
+        )
+        if resp.status_code != 200:
+            return None
+    except requests.ConnectionError:
+        return None
+
+    # Each entry has name, version, state, reason
+    all_pipelines = sorted(
+        set(PIPELINE_NAMES + MULTIMODAL_PIPELINE_NAMES), key=len, reverse=True
+    )
+    loaded_keys: set[str] = set()
+
+    for entry in resp.json():
+        if entry.get("state") != "READY":
+            continue
+        name = entry.get("name", "")
+        # Extract model key by stripping pipeline prefix (longest match first)
+        for pipeline in all_pipelines:
+            prefix = f"{pipeline}_"
+            if name.startswith(prefix):
+                loaded_keys.add(name[len(prefix) :])
+                break
+
+    return sorted(loaded_keys)
+
+
+def get_co_resident_models(target_model_key: str) -> list[str] | None:
+    """Get list of loaded models excluding the target model.
+
+    Returns None if Triton is unreachable.
+    """
+    loaded = get_loaded_models()
+    if loaded is None:
+        return None
+    return [k for k in loaded if k != target_model_key]
+
+
+def registry_status() -> None:
+    """Print lifecycle state table for all registered models."""
+    from src.common import resolve_trtllm_home
+    from src.registry import load_registry
+
+    models = load_registry()
+    trtllm_home = resolve_trtllm_home()
+
+    # Check Triton availability
+    triton_up = is_server_healthy()
+    loaded_models = get_loaded_models() if triton_up else None
+
+    # Print header
+    print(f"{'MODEL':<30} {'BUILT':<6} {'SETUP':<6} {'LOADED':<8} RESPONSIVE")
+
+    for key in sorted(models):
+        # BUILT: engine directory exists with files
+        engine_dir = trtllm_home / "engines" / key
+        built = "yes" if engine_dir.is_dir() and any(engine_dir.iterdir()) else "no"
+
+        # SETUP: model_repo pipeline directory exists
+        repo_dir = trtllm_home / "model_repo" / f"ensemble_{key}"
+        setup = "yes" if repo_dir.is_dir() else "no"
+
+        # LOADED and RESPONSIVE
+        if loaded_models is None:
+            loaded_str = "N/A"
+            responsive_str = "N/A"
+        elif key in loaded_models:
+            loaded_str = "yes"
+            # Check responsiveness via model ready endpoint
+            ensemble_name = f"ensemble_{key}"
+            responsive_str = "yes" if is_model_ready(ensemble_name) else "no"
+        else:
+            loaded_str = "no"
+            responsive_str = "-"
+
+        print(f"{key:<30} {built:<6} {setup:<6} {loaded_str:<8} {responsive_str}")
+
+    if not triton_up:
+        print("\n(Triton server is not running — loaded/responsive states unavailable)")
+
+
 def main() -> None:
-    """CLI entry point for load/unload commands."""
-    if len(sys.argv) < 3:
-        print("Usage: triton_client.py <load|unload> <model-key>", file=sys.stderr)
+    """CLI entry point for load/unload/registry-status commands."""
+    if len(sys.argv) < 2:
+        print(
+            "Usage: triton_client.py <load|unload|registry-status> [model-key]",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     command = sys.argv[1]
+
+    if command == "registry-status":
+        registry_status()
+        return
+
+    if len(sys.argv) < 3:
+        print(f"Usage: triton_client.py {command} <model-key>", file=sys.stderr)
+        sys.exit(1)
+
     model_key = sys.argv[2]
 
     if command == "load":

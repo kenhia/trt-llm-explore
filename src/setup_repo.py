@@ -47,6 +47,19 @@ def build_variable_map(
     # Vision models keep LLM engine in a subdirectory
     engine_dir = f"{container_engine_dir}/llm" if is_vision else container_engine_dir
 
+    # KV cache sizing: absolute token budget overrides fraction-based allocation
+    kv_cache_tokens = config.get("kv_cache_tokens")
+    if kv_cache_tokens is not None:
+        kv_max_tokens = str(kv_cache_tokens)
+        kv_fraction = ""
+        print(f"  KV cache: {kv_cache_tokens} tokens (absolute)")
+    else:
+        kv_max_tokens = ""
+        kv_fraction = "0.80" if is_vision else "0.90"
+        print(
+            f"  KV cache: {int(float(kv_fraction) * 100)}% free GPU memory (fraction)"
+        )
+
     return {
         # --- Common (documented) ---
         "${triton_max_batch_size}": str(config["max_batch_size"]),
@@ -85,11 +98,11 @@ def build_variable_map(
         # --- tensorrt_llm backend (25.05 template) ---
         "${max_beam_width}": "1",
         "${encoder_engine_dir}": "",
-        "${max_tokens_in_paged_kv_cache}": "",
+        "${max_tokens_in_paged_kv_cache}": kv_max_tokens,
         "${max_attention_window_size}": "",
         "${sink_token_length}": "",
         "${batch_scheduler_policy}": "guaranteed_no_evict",
-        "${kv_cache_free_gpu_mem_fraction}": "0.80" if is_vision else "0.90",
+        "${kv_cache_free_gpu_mem_fraction}": kv_fraction,
         "${cross_kv_cache_fraction}": "",
         "${kv_cache_host_memory_bytes}": "",
         "${kv_cache_onboard_blocks}": "true",

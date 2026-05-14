@@ -21,6 +21,14 @@ up:
 down:
     docker compose down
 
+# Start Triton + OpenAI-compatible proxy
+up-openai:
+    docker compose --profile openai up -d --build openai-proxy
+
+# Stop Triton + OpenAI-compatible proxy
+down-openai:
+    docker compose --profile openai down
+
 # Wait for Triton to be healthy (up to 60s)
 healthy:
     #!/usr/bin/env bash
@@ -46,6 +54,10 @@ registry-list:
 registry-show model_key:
     uv run python -m src.registry show {{model_key}}
 
+# Show lifecycle status of all models (built/setup/loaded/responsive)
+registry-status:
+    uv run python -m src.triton_client registry-status
+
 # --- Build ---
 
 # Build a TRT-LLM engine for a model variant
@@ -57,6 +69,15 @@ build model_key:
 # Setup Triton model_repo for a built engine
 setup model_key:
     uv run python -m src.setup_repo {{model_key}}
+
+# Setup all registered models
+setup-all:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for key in $(uv run python -c "from src.registry import load_registry; print('\n'.join(sorted(load_registry())))"); do
+      echo "==> Setting up $key"
+      just setup "$key"
+    done
 
 # --- Model Load/Unload ---
 

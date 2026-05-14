@@ -301,6 +301,25 @@ class TestQuantValidation:
         with pytest.raises(ValueError, match="calib_size must be a positive"):
             validate_model("bad-calib", config)
 
+    def test_kv_cache_tokens_valid(self):
+        config = self._make_model(kv_cache_tokens=2048)
+        validate_model("with-kv-tokens", config)
+
+    def test_kv_cache_tokens_must_be_positive_int(self):
+        config = self._make_model(kv_cache_tokens=-1)
+        with pytest.raises(ValueError, match="kv_cache_tokens must be a positive"):
+            validate_model("bad-kv", config)
+
+    def test_kv_cache_tokens_zero_invalid(self):
+        config = self._make_model(kv_cache_tokens=0)
+        with pytest.raises(ValueError, match="kv_cache_tokens must be a positive"):
+            validate_model("bad-kv", config)
+
+    def test_kv_cache_tokens_float_invalid(self):
+        config = self._make_model(kv_cache_tokens=2048.5)
+        with pytest.raises(ValueError, match="kv_cache_tokens must be a positive"):
+            validate_model("bad-kv", config)
+
     def test_optional_fields_not_required(self):
         config = self._make_model(quant="fp8")
         # No quantize_args or calib_size — should not raise

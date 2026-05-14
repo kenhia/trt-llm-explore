@@ -95,6 +95,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 16
+kv_cache_tokens = 8192
 capabilities = ["chat", "code"]
 ```
 
@@ -111,6 +112,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 10
+kv_cache_tokens = 8192
 capabilities = ["chat", "code"]
 ```
 
@@ -129,6 +131,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 6
+kv_cache_tokens = 8192
 capabilities = ["chat", "code"]
 ```
 

@@ -114,6 +114,17 @@ def validate_model(key: str, config: dict) -> None:
                 f"got {config['calib_size']}"
             )
 
+    # Validate optional kv_cache_tokens (must be positive integer if present)
+    if "kv_cache_tokens" in config:
+        if (
+            not isinstance(config["kv_cache_tokens"], int)
+            or config["kv_cache_tokens"] <= 0
+        ):
+            raise ValueError(
+                f"Model '{key}': kv_cache_tokens must be a positive integer, "
+                f"got {config['kv_cache_tokens']}"
+            )
+
 
 def list_models(models: dict[str, dict]) -> None:
     """Print a table of all registered models."""

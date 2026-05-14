@@ -11,6 +11,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 16
+kv_cache_tokens = 8192
 capabilities = ["chat"]
 
 [models.qwen2_5-coder-7b-fp16]
@@ -23,6 +24,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 14
+kv_cache_tokens = 8192
 capabilities = ["chat", "code"]
 
 [models.llama-3_1-8b-fp8]
@@ -36,6 +38,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 9
+kv_cache_tokens = 8192
 capabilities = ["chat"]
 
 [models.llama-3_1-8b-awq]
@@ -50,6 +53,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 6
+kv_cache_tokens = 8192
 capabilities = ["chat"]
 
 [models.mistral-7b-fp16]
@@ -62,6 +66,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 14
+kv_cache_tokens = 8192
 capabilities = ["chat"]
 
 [models.phi-3_5-mini-fp16]
@@ -74,6 +79,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 8
+kv_cache_tokens = 8192
 capabilities = ["chat"]
 
 [models.qwen2_5-coder-7b-fp8]
@@ -87,6 +93,7 @@ max_batch_size = 4
 max_input_len = 2048
 max_seq_len = 4096
 expected_vram_gb = 5
+kv_cache_tokens = 8192
 capabilities = ["chat", "code"]
 
 [models.llava-1_5-7b-fp16]
@@ -100,6 +107,7 @@ max_input_len = 2048
 max_seq_len = 2560
 max_multimodal_len = 576
 expected_vram_gb = 15
+kv_cache_tokens = 2560
 capabilities = ["vision"]
 vision_type = "llava"
 
@@ -114,5 +122,6 @@ max_input_len = 2048
 max_seq_len = 4096
 max_multimodal_len = 4096
 expected_vram_gb = 22
+kv_cache_tokens = 4096
 capabilities = ["vision"]
 vision_type = "qwen2_vl"

@@ -277,3 +277,97 @@ class TestRunVisionEval:
         mock_send_gen.assert_called_once()
         call_args = mock_send_gen.call_args
         assert "/generate" in call_args[0][2]
+
+
+class TestCoResidentModelsInVision:
+    """Tests for co_resident_models field in eval_vision output."""
+
+    @patch("src.eval_vision.get_co_resident_models")
+    @patch(
+        "src.eval_vision.load_registry",
+        return_value={"test-model": {"vision_type": "llava"}},
+    )
+    @patch("src.eval_vision.get_vram_usage", return_value=(0, 0))
+    @patch("src.eval_vision.send_vision_request")
+    @patch("src.eval_vision.load_vision_suite")
+    def test_result_includes_co_resident_models(
+        self,
+        mock_suite,
+        mock_send,
+        mock_vram,
+        mock_registry,
+        mock_co_resident,
+        tmp_path,
+    ):
+        from src.eval_vision import run_vision_eval
+
+        mock_co_resident.return_value = ["qwen2_5-coder-7b-fp8"]
+        mock_suite.return_value = {
+            "metadata": {
+                "name": "test",
+                "version": "1",
+                "capability": "vision",
+                "warmup_count": 0,
+            },
+            "prompts": [
+                {"image": "img.png", "text": "Describe this."},
+            ],
+        }
+        mock_send.return_value = {
+            "latency_s": 1.0,
+            "status": 200,
+            "completion_tokens": 50,
+            "response": "A test response",
+            "error": None,
+        }
+
+        run_vision_eval("test-model", results_dir=tmp_path)
+
+        result_files = list((tmp_path / "test-model").glob("*.json"))
+        data = json.loads(result_files[0].read_text())
+        assert data["co_resident_models"] == ["qwen2_5-coder-7b-fp8"]
+
+    @patch("src.eval_vision.get_co_resident_models")
+    @patch(
+        "src.eval_vision.load_registry",
+        return_value={"test-model": {"vision_type": "llava"}},
+    )
+    @patch("src.eval_vision.get_vram_usage", return_value=(0, 0))
+    @patch("src.eval_vision.send_vision_request")
+    @patch("src.eval_vision.load_vision_suite")
+    def test_co_resident_omitted_when_triton_unreachable(
+        self,
+        mock_suite,
+        mock_send,
+        mock_vram,
+        mock_registry,
+        mock_co_resident,
+        tmp_path,
+    ):
+        from src.eval_vision import run_vision_eval
+
+        mock_co_resident.return_value = None
+        mock_suite.return_value = {
+            "metadata": {
+                "name": "test",
+                "version": "1",
+                "capability": "vision",
+                "warmup_count": 0,
+            },
+            "prompts": [
+                {"image": "img.png", "text": "Describe this."},
+            ],
+        }
+        mock_send.return_value = {
+            "latency_s": 1.0,
+            "status": 200,
+            "completion_tokens": 50,
+            "response": "A test response",
+            "error": None,
+        }
+
+        run_vision_eval("test-model", results_dir=tmp_path)
+
+        result_files = list((tmp_path / "test-model").glob("*.json"))
+        data = json.loads(result_files[0].read_text())
+        assert "co_resident_models" not in data
