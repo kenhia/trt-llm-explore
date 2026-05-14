@@ -10,7 +10,7 @@ from pathlib import Path
 import requests
 
 from src.common import format_error, get_vram_usage
-from src.triton_client import TRITON_URL
+from src.triton_client import TRITON_URL, get_co_resident_models
 
 DEFAULT_PROMPT_SUITE = Path("prompts/latency.001.json")
 PROMPTS_DIR = Path("prompts")
@@ -222,6 +222,9 @@ def run_eval(
     aggregate["scored_prompts"] = len(scored_results)
     aggregate["total_prompts"] = len(prompt_results)
 
+    # Query co-resident models
+    co_resident = get_co_resident_models(model_key)
+
     eval_result = {
         "model_key": model_key,
         "eval_type": "latency",
@@ -245,6 +248,9 @@ def run_eval(
         "prompt_results": prompt_results,
         "aggregate": aggregate,
     }
+
+    if co_resident is not None:
+        eval_result["co_resident_models"] = co_resident
 
     # Write results
     result_path = generate_result_path(model_key)

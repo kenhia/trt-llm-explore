@@ -1,8 +1,10 @@
 """Tests for src/setup_repo.py — model repo template substitution and validation."""
 
 import textwrap
+from pathlib import Path
 
 from src.setup_repo import (
+    build_variable_map,
     find_unresolved_tokens,
     generate_pipeline_dir_name,
     substitute_variables,
@@ -119,3 +121,59 @@ class TestIdempotentOverwrite:
 
         assert (target / "config.pbtxt").read_text() == "new content"
         assert not (target / "old_file.txt").exists()
+
+
+class TestBuildVariableMap:
+    """Tests for build_variable_map KV cache logic."""
+
+    def _make_config(self, **overrides):
+        base = {
+            "hf_repo": "org/model",
+            "gated": False,
+            "architecture": "llama",
+            "dtype": "float16",
+            "quant": "none",
+            "max_batch_size": 4,
+            "max_input_len": 2048,
+            "max_seq_len": 4096,
+            "expected_vram_gb": 16,
+            "capabilities": ["chat"],
+        }
+        base.update(overrides)
+        return base
+
+    def test_without_kv_cache_tokens_uses_fraction(self):
+        config = self._make_config()
+        vmap = build_variable_map("test-model", config, Path("/ai/trtllm"))
+        assert vmap["${max_tokens_in_paged_kv_cache}"] == ""
+        assert vmap["${kv_cache_free_gpu_mem_fraction}"] == "0.90"
+
+    def test_with_kv_cache_tokens_uses_absolute(self):
+        config = self._make_config(kv_cache_tokens=2048)
+        vmap = build_variable_map("test-model", config, Path("/ai/trtllm"))
+        assert vmap["${max_tokens_in_paged_kv_cache}"] == "2048"
+        assert vmap["${kv_cache_free_gpu_mem_fraction}"] == ""
+
+    def test_vision_without_kv_cache_tokens_uses_80_percent(self):
+        config = self._make_config(capabilities=["vision"])
+        vmap = build_variable_map("test-model", config, Path("/ai/trtllm"))
+        assert vmap["${max_tokens_in_paged_kv_cache}"] == ""
+        assert vmap["${kv_cache_free_gpu_mem_fraction}"] == "0.80"
+
+    def test_vision_with_kv_cache_tokens_uses_absolute(self):
+        config = self._make_config(capabilities=["vision"], kv_cache_tokens=1024)
+        vmap = build_variable_map("test-model", config, Path("/ai/trtllm"))
+        assert vmap["${max_tokens_in_paged_kv_cache}"] == "1024"
+        assert vmap["${kv_cache_free_gpu_mem_fraction}"] == ""
+
+    def test_log_message_absolute_tokens(self, capsys):
+        config = self._make_config(kv_cache_tokens=2048)
+        build_variable_map("test-model", config, Path("/ai/trtllm"))
+        captured = capsys.readouterr()
+        assert "KV cache: 2048 tokens (absolute)" in captured.out
+
+    def test_log_message_fraction_based(self, capsys):
+        config = self._make_config()
+        build_variable_map("test-model", config, Path("/ai/trtllm"))
+        captured = capsys.readouterr()
+        assert "KV cache: 90% free GPU memory (fraction)" in captured.out

@@ -14,8 +14,8 @@ from PIL import Image
 
 from src.common import format_error, get_vram_usage
 from src.registry import load_registry
+from src.triton_client import TRITON_URL, get_co_resident_models
 
-TRITON_URL = "http://localhost:8000"
 DEFAULT_VISION_SUITE = Path("prompts/vision.001.json")
 DEFAULT_RESULTS_DIR = Path("results")
 
@@ -297,6 +297,9 @@ def run_vision_eval(
     # VRAM peak
     peak_used, _ = get_vram_usage()
 
+    # Query co-resident models
+    co_resident = get_co_resident_models(model_key)
+
     eval_result = {
         "model_key": model_key,
         "eval_type": "vision",
@@ -310,6 +313,9 @@ def run_vision_eval(
             "vram_total_mb": vram_total,
         },
     }
+
+    if co_resident is not None:
+        eval_result["co_resident_models"] = co_resident
 
     # Write results
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")

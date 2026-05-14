@@ -19,8 +19,8 @@
 
 **Purpose**: Branch initialization and constitution update
 
-- [ ] T001 Create feature branch `004-multi-model-serving` from main
-- [ ] T002 Amend Constitution Principle III in specs/feature-prep.md to replace single-model constraint with deterministic VRAM budget requirement per research.md §6
+- [X] T001 Create feature branch `004-multi-model-serving` from main
+- [X] T002 Amend Constitution Principle III in specs/feature-prep.md to replace single-model constraint with deterministic VRAM budget requirement per research.md §6
 
 ---
 
@@ -30,11 +30,11 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T003 Add `kv_cache_tokens` to optional field validation in `validate_model()` in src/registry.py — must be positive integer when present, rejected if zero or negative
-- [ ] T004 Add unit tests for `kv_cache_tokens` validation (present/absent/zero/negative/non-integer) in tests/unit/test_registry.py
-- [ ] T005 Modify `build_variable_map()` in src/setup_repo.py to read `kv_cache_tokens` from model config: when present, set `${max_tokens_in_paged_kv_cache}` to its string value and `${kv_cache_free_gpu_mem_fraction}` to empty string; when absent, keep existing fraction-based behavior
-- [ ] T006 Add unit tests for `build_variable_map()` with/without `kv_cache_tokens` in tests/unit/test_setup_repo.py
-- [ ] T007 Add `kv_cache_tokens` entries to model definitions in models.toml for FP8/AWQ models that will be used in multi-model serving (start with 2048 as conservative default)
+- [X] T003 Add `kv_cache_tokens` to optional field validation in `validate_model()` in src/registry.py — must be positive integer when present, rejected if zero or negative
+- [X] T004 Add unit tests for `kv_cache_tokens` validation (present/absent/zero/negative/non-integer) in tests/unit/test_registry.py
+- [X] T005 Modify `build_variable_map()` in src/setup_repo.py to read `kv_cache_tokens` from model config: when present, set `${max_tokens_in_paged_kv_cache}` to its string value and `${kv_cache_free_gpu_mem_fraction}` to empty string; when absent, keep existing fraction-based behavior
+- [X] T006 Add unit tests for `build_variable_map()` with/without `kv_cache_tokens` in tests/unit/test_setup_repo.py
+- [X] T007 Add `kv_cache_tokens` entries to model definitions in models.toml for FP8/AWQ models that will be used in multi-model serving (start with 2048 as conservative default)
 
 **Checkpoint**: Foundation ready — `kv_cache_tokens` flows from registry through setup to config.pbtxt
 
@@ -48,9 +48,9 @@
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] Add setup log message distinguishing token-based vs fraction-based KV cache allocation in src/setup_repo.py (e.g., `KV cache: 2048 tokens (absolute)` vs `KV cache: 90% free GPU memory (fraction)`) per cli-contract.md
-- [ ] T009 [US1] Add unit test for setup log output with/without `kv_cache_tokens` in tests/unit/test_setup_repo.py
-- [ ] T010 [US1] Verify backward compatibility: models without `kv_cache_tokens` still get fraction-based allocation (covered by existing tests, confirm no regressions with `just check`)
+- [X] T008 [US1] Add setup log message distinguishing token-based vs fraction-based KV cache allocation in src/setup_repo.py (e.g., `KV cache: 2048 tokens (absolute)` vs `KV cache: 90% free GPU memory (fraction)`) per cli-contract.md
+- [X] T009 [US1] Add unit test for setup log output with/without `kv_cache_tokens` in tests/unit/test_setup_repo.py
+- [X] T010 [US1] Verify backward compatibility: models without `kv_cache_tokens` still get fraction-based allocation (covered by existing tests, confirm no regressions with `just check`)
 
 **Checkpoint**: US1 complete — `just setup <model>` produces correct config.pbtxt for both token-based and fraction-based models
 
@@ -64,8 +64,8 @@
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] Verify existing `just load` / `just unload` commands work for sequential multi-model loading — load model A, then load model B, confirm both are serving via health checks in src/triton_client.py (likely no code changes needed, just validation)
-- [ ] T012 [US2] Run manual integration test: load two models with `kv_cache_tokens` set, send chat requests to each, confirm both respond without interference
+- [X] T011 [US2] Verify existing `just load` / `just unload` commands work for sequential multi-model loading — load model A, then load model B, confirm both are serving via health checks in src/triton_client.py (likely no code changes needed, just validation)
+- [X] T012 [US2] Run manual integration test: load two models with `kv_cache_tokens` set, send chat requests to each, confirm both respond without interference
 
 **Checkpoint**: US2 complete — two models can be loaded and serve simultaneously
 
@@ -79,12 +79,12 @@
 
 ### Implementation for User Story 3
 
-- [ ] T013 [US3] Implement `get_loaded_models()` in src/triton_client.py — query `GET /v2/repository/index`, filter for top-level pipeline names, return list of loaded model keys
-- [ ] T014 [P] [US3] Add unit tests for `get_loaded_models()` in tests/unit/test_triton_client.py (mock Triton API responses: models loaded, no models, server unavailable)
-- [ ] T015 [US3] Implement `registry_status()` function in src/triton_client.py — iterate registered models, check built (engine dir exists), setup (model_repo dir exists), loaded (from `get_loaded_models()`), responsive (inference health check); format as aligned table per cli-contract.md
-- [ ] T016 [US3] Add unit tests for `registry_status()` in tests/unit/test_triton_client.py (mock filesystem and Triton responses for various model states, Triton unavailable case)
-- [ ] T017 [US3] Wire `registry-status` CLI subcommand in src/triton_client.py `__main__` block to call `registry_status()`
-- [ ] T018 [US3] Add `registry-status` recipe to justfile: `uv run python -m src.triton_client registry-status`
+- [X] T013 [US3] Implement `get_loaded_models()` in src/triton_client.py — query `GET /v2/repository/index`, filter for top-level pipeline names, return list of loaded model keys
+- [X] T014 [P] [US3] Add unit tests for `get_loaded_models()` in tests/unit/test_triton_client.py (mock Triton API responses: models loaded, no models, server unavailable)
+- [X] T015 [US3] Implement `registry_status()` function in src/triton_client.py — iterate registered models, check built (engine dir exists), setup (model_repo dir exists), loaded (from `get_loaded_models()`), responsive (inference health check); format as aligned table per cli-contract.md
+- [X] T016 [US3] Add unit tests for `registry_status()` in tests/unit/test_triton_client.py (mock filesystem and Triton responses for various model states, Triton unavailable case)
+- [X] T017 [US3] Wire `registry-status` CLI subcommand in src/triton_client.py `__main__` block to call `registry_status()`
+- [X] T018 [US3] Add `registry-status` recipe to justfile: `uv run python -m src.triton_client registry-status`
 
 **Checkpoint**: US3 complete — `just registry-status` displays accurate lifecycle state table
 
@@ -98,14 +98,14 @@
 
 ### Implementation for User Story 4
 
-- [ ] T019 [US4] Add `get_co_resident_models(target_model_key)` helper in src/triton_client.py — calls `get_loaded_models()` and removes target model key from list
-- [ ] T020 [P] [US4] Add unit test for `get_co_resident_models()` in tests/unit/test_triton_client.py
-- [ ] T021 [US4] Modify eval result dict in src/eval_latency.py to include `co_resident_models` field by calling `get_co_resident_models()` — empty list when solo, list of keys when multi-model; omit field if Triton unreachable for query
-- [ ] T022 [P] [US4] Modify eval result dict in src/eval_throughput.py to include `co_resident_models` field (same pattern as T021)
-- [ ] T023 [P] [US4] Modify eval result dict in src/eval_vision.py to include `co_resident_models` field (same pattern as T021)
-- [ ] T024 [P] [US4] Add unit tests for `co_resident_models` in eval result in tests/unit/test_eval_latency.py
-- [ ] T025 [P] [US4] Add unit tests for `co_resident_models` in eval result in tests/unit/test_eval_throughput.py
-- [ ] T026 [P] [US4] Add unit tests for `co_resident_models` in eval result in tests/unit/test_eval_vision.py
+- [X] T019 [US4] Add `get_co_resident_models(target_model_key)` helper in src/triton_client.py — calls `get_loaded_models()` and removes target model key from list
+- [X] T020 [P] [US4] Add unit test for `get_co_resident_models()` in tests/unit/test_triton_client.py
+- [X] T021 [US4] Modify eval result dict in src/eval_latency.py to include `co_resident_models` field by calling `get_co_resident_models()` — empty list when solo, list of keys when multi-model; omit field if Triton unreachable for query
+- [X] T022 [P] [US4] Modify eval result dict in src/eval_throughput.py to include `co_resident_models` field (same pattern as T021)
+- [X] T023 [P] [US4] Modify eval result dict in src/eval_vision.py to include `co_resident_models` field (same pattern as T021)
+- [X] T024 [P] [US4] Add unit tests for `co_resident_models` in eval result in tests/unit/test_eval_latency.py
+- [X] T025 [P] [US4] Add unit tests for `co_resident_models` in eval result in tests/unit/test_eval_throughput.py
+- [X] T026 [P] [US4] Add unit tests for `co_resident_models` in eval result in tests/unit/test_eval_vision.py
 
 **Checkpoint**: US4 complete — eval commands produce results with co-resident model metadata
 
@@ -119,10 +119,10 @@
 
 ### Implementation for User Story 5
 
-- [ ] T027 [US5] Run eval-latency at multiple `kv_cache_tokens` values (1024, 2048, 4096, 8192) for one FP16 and one FP8 model — record throughput and latency at each level
-- [ ] T028 [US5] Run dual-model serving test at chosen token budgets — confirm two models fit in 32 GB VRAM and both respond correctly
-- [ ] T029 [US5] Document findings and recommended token budgets in docs/usage.md — include per-model-type recommendations and memory-vs-throughput trade-off guidance
-- [ ] T030 [US5] Update `kv_cache_tokens` values in models.toml based on research findings (replace initial conservative values with empirically validated ones)
+- [X] T027 [US5] Run eval-latency at multiple `kv_cache_tokens` values (1024, 2048, 4096, 8192) for one FP16 and one FP8 model — record throughput and latency at each level
+- [X] T028 [US5] Run dual-model serving test at chosen token budgets — confirm two models fit in 32 GB VRAM and both respond correctly
+- [X] T029 [US5] Document findings and recommended token budgets in docs/usage.md — include per-model-type recommendations and memory-vs-throughput trade-off guidance
+- [X] T030 [US5] Update `kv_cache_tokens` values in models.toml based on research findings (replace initial conservative values with empirically validated ones)
 
 **Checkpoint**: US5 complete — documented token budget recommendations with supporting data
 
@@ -132,10 +132,10 @@
 
 **Purpose**: Documentation, cleanup, and validation
 
-- [ ] T031 [P] Update docs/usage.md with multi-model serving workflow (configure budgets → setup → load multiple → status → eval → unload) per quickstart.md
-- [ ] T032 [P] Add `registry-status` documentation to docs/usage.md with example output per cli-contract.md
-- [ ] T033 Run `just check` to confirm all tests pass and no regressions
-- [ ] T034 Run quickstart.md validation end-to-end: configure budgets → setup two models → load both → registry-status → eval one → unload
+- [X] T031 [P] Update docs/usage.md with multi-model serving workflow (configure budgets → setup → load multiple → status → eval → unload) per quickstart.md
+- [X] T032 [P] Add `registry-status` documentation to docs/usage.md with example output per cli-contract.md
+- [X] T033 Run `just check` to confirm all tests pass and no regressions
+- [X] T034 Run quickstart.md validation end-to-end: configure budgets → setup two models → load both → registry-status → eval one → unload
 
 ---
 

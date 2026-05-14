@@ -259,3 +259,186 @@ just vram
 ```
 
 Shows current GPU memory usage.
+
+## Multi-Model Serving
+
+Quantized models with `kv_cache_tokens` configured can be loaded simultaneously.
+The `kv_cache_tokens` field sets a deterministic, absolute KV cache token budget
+via `max_tokens_in_paged_kv_cache`, replacing the fraction-based allocation.
+
+### Configure Token Budgets
+
+Add `kv_cache_tokens` to model entries in `models.toml`:
+
+```toml
+[models.llama-3_1-8b-fp8]
+# ... other fields ...
+kv_cache_tokens = 8192
+```
+
+**Sizing rule of thumb**: set `kv_cache_tokens` to at least `2 × max_seq_len`
+for chat models with `max_batch_size = 4`. This allows inflight batching to
+schedule concurrent requests without falling back to serial execution.
+
+#### Per-Token KV Cache Cost
+
+The KV cache cost per token depends on model architecture (layers, KV heads,
+head dimension) and data type:
+
+| Model | KV heads | KB/token | 8192 tokens (MB) |
+|-------|----------|----------|-------------------|
+| llama-3_1-8b-fp16 | 8 (GQA) | 128 | 1024 |
+| llama-3_1-8b-fp8 | 8 (GQA) | 64 | 512 |
+| llama-3_1-8b-awq | 8 (GQA) | 128 | 1024 |
+| qwen2_5-coder-7b-fp16 | 4 (GQA) | 56 | 448 |
+| qwen2_5-coder-7b-fp8 | 4 (GQA) | 28 | 224 |
+| mistral-7b-fp16 | 8 (GQA) | 128 | 1024 |
+| phi-3_5-mini-fp16 | 32 (MHA) | 384 | 3072 |
+| llava-1_5-7b-fp16 | 32 (MHA) | 512 | — |
+| qwen2-vl-7b-fp16 | 4 (GQA) | 56 | — |
+
+Vision models use `max_batch_size = 1`, so their budget is `1 × max_seq_len`.
+
+#### Budget vs Throughput (llama-3_1-8b-fp8, chat.001 suite)
+
+| kv_cache_tokens | KV VRAM (MB) | Tok/s (c=1) | Tok/s (c=4) | Scaling |
+|-----------------|-------------|-------------|-------------|---------|
+| 2,048 | 128 | 126 | 126 | 1.0x (serial) |
+| 4,096 | 256 | 126 | 363 | 2.9x |
+| 8,192 | 512 | 126 | 461 | 3.6x |
+| 16,384 | 1024 | 126 | 461 | 3.6x |
+
+At 8192 tokens, throughput scaling matches the 16384 result — extra budget beyond
+`2 × max_seq_len` provides no benefit for typical chat workloads with shorter
+prompts. Below `1 × max_seq_len` (4096), the `guaranteed_no_evict` scheduler
+cannot guarantee space for full-length sequences, forcing serial execution.
+
+#### Dual-Model Co-Residency (llama-3_1-8b-fp8 + qwen2_5-coder-7b-fp8, kv=8192)
+
+| Model | Tok/s solo (c=4) | Tok/s co-resident (c=4) | Impact |
+|-------|-----------------|------------------------|--------|
+| llama-3_1-8b-fp8 | 461 | 445 | −3.5% |
+| qwen2_5-coder-7b-fp8 | 510 | 510 | 0% |
+
+Combined VRAM: ~22 GB of 32 GB, leaving ~10 GB free.
+
+### Setup with Token Budgets
+
+```bash
+just setup llama-3_1-8b-fp8
+# Output: KV cache: 8192 tokens (absolute)
+
+just setup llama-3_1-8b-fp16
+# Output: KV cache: 90% free GPU memory (fraction)
+```
+
+### Load Multiple Models
+
+```bash
+just up
+just healthy
+just load llama-3_1-8b-fp8
+just load qwen2_5-coder-7b-fp8
+# Both models are now serving concurrently
+```
+
+### Check Status
+
+```bash
+just registry-status
+```
+
+### Evaluate One Model
+
+Run evaluation against a specific model while others are co-resident:
+
+```bash
+just eval-latency llama-3_1-8b-fp8
+```
+
+The result JSON includes a `co_resident_models` field listing other loaded models:
+
+```json
+{
+  "model_key": "llama-3_1-8b-fp8",
+  "co_resident_models": ["qwen2_5-coder-7b-fp8"],
+  ...
+}
+```
+
+### Unload
+
+Unloading one model does not affect others:
+
+```bash
+just unload llama-3_1-8b-fp8
+# qwen2_5-coder-7b-fp8 remains loaded
+```
+
+## Registry Status
+
+View lifecycle state of all registered models:
+
+```bash
+just registry-status
+```
+
+Example output:
+
+```
+MODEL                          BUILT  SETUP  LOADED  RESPONSIVE
+llama-3_1-8b-fp16              yes    yes    yes     yes
+llama-3_1-8b-fp8               yes    yes    no      -
+llama-3_1-8b-awq               yes    no     no      -
+qwen2_5-coder-7b-fp16          yes    yes    yes     yes
+mistral-7b-fp16                no     no     no      -
+```
+
+Columns:  
+- **BUILT**: Engine directory exists with files  
+- **SETUP**: Model repo pipeline directory exists  
+- **LOADED**: Triton reports model as READY  
+- **RESPONSIVE**: Model responds to health check  
+- `-` means not applicable (not loaded)  
+- `N/A` means Triton is not running
+
+## OpenAI-Compatible API
+
+A thin FastAPI proxy translates OpenAI `/v1/chat/completions` requests to
+KServe v2 generate calls against Triton. It runs as a separate container.
+
+### Start/Stop
+
+```bash
+just up-openai    # starts Triton + proxy (port 8003)
+just down-openai  # stops both
+```
+
+Normal `just up` / `just down` continue to work without the proxy.
+
+### Usage
+
+```bash
+# List loaded models
+curl http://localhost:8003/v1/models
+
+# Chat completion
+curl http://localhost:8003/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"llama-3_1-8b-fp8","messages":[{"role":"user","content":"Hi"}]}'
+```
+
+Models must be loaded via `just load <model-key>` before they appear in
+`/v1/models` or can serve requests.
+
+**Limitations**: no streaming support, token usage counts unavailable (-1).
+
+## Batch Operations
+
+### Setup All Models
+
+Re-run setup for all registered models (useful after changing `kv_cache_tokens`):
+
+```bash
+just setup-all
+```

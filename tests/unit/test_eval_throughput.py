@@ -293,3 +293,81 @@ class TestRunThroughputEval:
         assert "vram_loaded_mb" in vram
         assert "vram_peak_mb" in vram
         assert "vram_total_mb" in vram
+
+
+class TestCoResidentModelsInThroughput:
+    """Tests for co_resident_models field in eval_throughput output."""
+
+    @patch("src.eval_throughput.get_co_resident_models")
+    @patch("src.eval_throughput.get_vram_usage", return_value=(1000, 32768))
+    @patch("src.eval_throughput.run_concurrency_level")
+    @patch("src.eval_throughput.load_prompt_suite")
+    def test_result_includes_co_resident_models(
+        self, mock_suite, mock_run_level, mock_vram, mock_co_resident, tmp_path
+    ):
+        from src.eval_throughput import run_throughput_eval
+
+        mock_co_resident.return_value = ["qwen2_5-coder-7b-fp8"]
+        mock_suite.return_value = {
+            "metadata": {
+                "name": "test",
+                "version": "1",
+                "capability": "chat",
+                "warmup_count": 0,
+            },
+            "prompts": ["hello"],
+        }
+        mock_run_level.return_value = (
+            [
+                {
+                    "latency_s": 0.5,
+                    "status": 200,
+                    "completion_tokens": 50,
+                    "error": None,
+                }
+            ],
+            0.5,
+        )
+
+        run_throughput_eval("llama-3_1-8b-fp8", results_dir=tmp_path)
+
+        result_files = list((tmp_path / "llama-3_1-8b-fp8").glob("*.json"))
+        data = json.loads(result_files[0].read_text())
+        assert data["co_resident_models"] == ["qwen2_5-coder-7b-fp8"]
+
+    @patch("src.eval_throughput.get_co_resident_models")
+    @patch("src.eval_throughput.get_vram_usage", return_value=(1000, 32768))
+    @patch("src.eval_throughput.run_concurrency_level")
+    @patch("src.eval_throughput.load_prompt_suite")
+    def test_co_resident_omitted_when_triton_unreachable(
+        self, mock_suite, mock_run_level, mock_vram, mock_co_resident, tmp_path
+    ):
+        from src.eval_throughput import run_throughput_eval
+
+        mock_co_resident.return_value = None
+        mock_suite.return_value = {
+            "metadata": {
+                "name": "test",
+                "version": "1",
+                "capability": "chat",
+                "warmup_count": 0,
+            },
+            "prompts": ["hello"],
+        }
+        mock_run_level.return_value = (
+            [
+                {
+                    "latency_s": 0.5,
+                    "status": 200,
+                    "completion_tokens": 50,
+                    "error": None,
+                }
+            ],
+            0.5,
+        )
+
+        run_throughput_eval("llama-3_1-8b-fp8", results_dir=tmp_path)
+
+        result_files = list((tmp_path / "llama-3_1-8b-fp8").glob("*.json"))
+        data = json.loads(result_files[0].read_text())
+        assert "co_resident_models" not in data

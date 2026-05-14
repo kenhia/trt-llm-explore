@@ -39,3 +39,15 @@ services:
       timeout: 5s
       retries: 30
       start_period: 30s
+
+  openai-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
+    ports:
+      - "8003:8003"   # OpenAI-compatible API
+    depends_on:
+      triton:
+        condition: service_healthy
+    profiles:
+      - openai
