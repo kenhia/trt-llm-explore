@@ -431,7 +431,58 @@ curl http://localhost:8003/v1/chat/completions \
 Models must be loaded via `just load <model-key>` before they appear in
 `/v1/models` or can serve requests.
 
-**Limitations**: no streaming support, token usage counts unavailable (-1).
+### Streaming
+
+Send `"stream": true` to receive SSE events:
+
+```bash
+curl -N http://localhost:8003/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "llama-3_1-8b-fp8",
+    "messages": [{"role": "user", "content": "Hello"}],
+    "stream": true
+  }'
+```
+
+Add `"stream_options": {"include_usage": true}` to include token counts on the
+final chunk.
+
+### Tool Calling
+
+Pass OpenAI-format tool definitions to enable model tool use:
+
+```bash
+curl http://localhost:8003/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "llama-3_1-8b-fp8",
+    "messages": [{"role": "user", "content": "What is the weather in SF?"}],
+    "tools": [{"type": "function", "function": {"name": "get_weather", "parameters": {"type": "object", "properties": {"location": {"type": "string"}}}}}],
+    "tool_choice": "auto"
+  }'
+```
+
+Tool calling support varies by model architecture. See
+[docs/openai-proxy-handoff.md](openai-proxy-handoff.md) for details.
+
+### Array Content
+
+Both string and array-format content are accepted:
+
+```json
+{"role": "user", "content": "Hello"}
+{"role": "user", "content": [{"type": "text", "text": "Hello"}]}
+```
+
+Array content is normalized to a plain string. Non-text parts are ignored.
+
+### Proxy Limitations
+
+- Token usage counts are approximate (word-split or chunk-count estimates)
+- `tool_choice: {"type": "function", ...}` (force-specific-tool) is not supported
+- Streaming tool call parsing is not supported
+- Phi models do not support tool calling
 
 ## Batch Operations
 

@@ -46,6 +46,8 @@ services:
       dockerfile: Dockerfile.proxy
     ports:
       - "8003:8003"   # OpenAI-compatible API
+    volumes:
+      - ${TRTLLM_HOME:?Set TRTLLM_HOME}/models:/workspace/models:ro
     depends_on:
       triton:
         condition: service_healthy

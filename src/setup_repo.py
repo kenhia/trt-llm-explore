@@ -65,7 +65,7 @@ def build_variable_map(
         "${triton_max_batch_size}": str(config["max_batch_size"]),
         "${max_queue_delay_microseconds}": "0",
         "${max_queue_size}": "0",
-        "${decoupled_mode}": "false",
+        "${decoupled_mode}": "true",
         "${triton_backend}": "tensorrtllm",
         "${logits_datatype}": "TYPE_FP32",
         "${encoder_input_features_data_type}": "TYPE_FP16",

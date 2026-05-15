@@ -1,6 +1,9 @@
 FROM python:3.12-slim
 WORKDIR /app
-RUN pip install --no-cache-dir fastapi uvicorn requests
+RUN pip install --no-cache-dir fastapi uvicorn requests jinja2
 COPY src/openai_proxy.py /app/openai_proxy.py
+COPY src/chat_templates.py /app/chat_templates.py
+COPY src/tool_parsers.py /app/tool_parsers.py
+COPY models.toml /app/models.toml
 EXPOSE 8003
 CMD ["uvicorn", "openai_proxy:app", "--host", "0.0.0.0", "--port", "8003"]

@@ -80,6 +80,20 @@ $TRTLLM_HOME/
 └── cache/           # HuggingFace cache
 ```
 
+## Decoupled Mode
+
+As of sprint 005, `decoupled_mode = true` is the default in setup_repo.py.
+This enables Triton's `generate_stream` SSE endpoint, which is required for
+the OpenAI proxy's streaming support. After updating to sprint 005, re-run
+setup for all models:
+
+```bash
+just setup-all
+```
+
+No engine rebuild is needed — this only updates the Triton model repository
+configuration files.
+
 ## Model Registry Examples
 
 ### Standard (no quantization)

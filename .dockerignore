@@ -1,0 +1,19 @@
+# Docker build context exclusions
+.git/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+.env.*
+results/
+specs/
+docs/
+tests/
+prompts/
+.specify/
+.github/
+.scratch/
+*.md
+!README.md
