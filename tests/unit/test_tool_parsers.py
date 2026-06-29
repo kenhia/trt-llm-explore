@@ -150,3 +150,57 @@ def test_empty_string() -> None:
 
 def test_whitespace_only() -> None:
     assert parse_tool_calls("   ", "llama") == []
+
+
+# ---------------------------------------------------------------------------
+# Sprint 007: real-model format robustness + dedup (validated across the registry)
+# ---------------------------------------------------------------------------
+
+
+def test_llama_dedup_repeated_call() -> None:
+    # Llama 3.1 8B re-emits the JSON when it doesn't stop cleanly; dedup to one.
+    text = (
+        '{"name": "add", "parameters": {"a": 2, "b": 3}}assistant\n\n'
+        '{"name": "add", "parameters": {"a": 2, "b": 3}}assistant\n\nresult is 5.'
+    )
+    result = parse_tool_calls(text, "llama")
+    assert len(result) == 1
+    assert result[0].name == "add"
+
+
+def test_qwen_function_call_tag() -> None:
+    # Qwen2.5-Coder emits <function_call> rather than <tool_call>.
+    text = (
+        '<function_call>\n  {"name": "add", "arguments": {"a": 2, "b": 3}}\n'
+        "</function_call>"
+    )
+    result = parse_tool_calls(text, "qwen")
+    assert len(result) == 1
+    assert result[0].name == "add"
+    assert '"a": 2' in result[0].arguments
+
+
+def test_qwen_fenced_json_fallback() -> None:
+    # Qwen2.5-Coder may emit a code-fenced JSON object with no tag wrapper.
+    text = '```json\n{"name": "add", "arguments": {"a": 2, "b": 3}}\n```'
+    result = parse_tool_calls(text, "qwen")
+    assert len(result) == 1
+    assert result[0].name == "add"
+
+
+def test_mistral_bare_array_fallback() -> None:
+    # Some Mistral builds emit a bare JSON array (no [TOOL_CALLS] prefix), plus prose.
+    text = '[{"name": "add", "arguments": {"a": 2, "b": 3}}]\n\nThe result is 5.'
+    result = parse_tool_calls(text, "mistral")
+    assert len(result) == 1
+    assert result[0].name == "add"
+
+
+def test_dedup_keeps_distinct_args() -> None:
+    # Genuinely different argument sets are NOT deduped.
+    text = (
+        '<tool_call>{"name": "add", "arguments": {"a": 1, "b": 2}}</tool_call>'
+        '<tool_call>{"name": "add", "arguments": {"a": 3, "b": 4}}</tool_call>'
+    )
+    result = parse_tool_calls(text, "qwen")
+    assert len(result) == 2

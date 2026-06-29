@@ -172,7 +172,10 @@ class ChatCompletionRequest(BaseModel):
     stream: bool = False
     stream_options: dict[str, Any] | None = None
     tools: list[dict[str, Any]] | None = None
-    tool_choice: str | None = None
+    # tool_choice may be a string ("auto"/"none"/"required") or an object forcing a
+    # specific tool ({"type":"function",...}). Accept both so OpenAI clients (e.g.
+    # LangChain with_structured_output) don't 422 on the object form.
+    tool_choice: str | dict[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------

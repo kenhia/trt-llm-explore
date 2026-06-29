@@ -76,7 +76,7 @@ def render_prompt(
     messages: list[dict],
     model_key: str,
     tools: list[dict] | None = None,
-    tool_choice: str | None = None,
+    tool_choice: str | dict | None = None,
 ) -> str:
     """Render a chat prompt using the model's Jinja2 template.
 
@@ -86,7 +86,8 @@ def render_prompt(
         messages: List of message dicts with 'role' and 'content' keys.
         model_key: Registry model key for tokenizer config lookup.
         tools: Optional list of OpenAI-format tool definitions.
-        tool_choice: Optional tool choice directive ("auto", "none", "required").
+        tool_choice: Optional tool choice — a string ("auto"/"none"/"required")
+            or an OpenAI object forcing a specific tool. Only "none" suppresses tools.
 
     Returns:
         Rendered prompt string.
