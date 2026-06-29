@@ -34,8 +34,9 @@ just build llama-3_1-8b-fp16
 # Setup Triton model repository
 just setup llama-3_1-8b-fp16
 
-# Start Triton and load the model
+# Start Triton + the OpenAI proxy, then load the model
 just up
+just up-openai      # OpenAI-compatible API on :8003 (needed by the LangChain client)
 just healthy
 just load llama-3_1-8b-fp16
 
@@ -50,6 +51,15 @@ just unload llama-3_1-8b-fp16
 just down
 ```
 
+## Use from LangChain
+
+This harness implements the backend contract consumed by
+[**trt-llm-langchain**](https://github.com/kenhia/trt-llm-langchain) (`ChatTrtLlm`): an
+OpenAI-compatible proxy (`just up-openai`, port 8003) plus the Triton KServe v2 control plane
+(port 8000). After `just up && just up-openai && just load <key>`, point `ChatTrtLlm` at this
+server. See the client's
+[backend contract](https://github.com/kenhia/trt-llm-langchain/blob/main/docs/03-backend-contract.md).
+
 ## Available Commands
 
 | Command | Description |
@@ -59,6 +69,7 @@ just down
 | `just build <key>` | Build a TRT-LLM engine |
 | `just setup <key>` | Setup Triton model_repo directories |
 | `just up` | Start Triton serving container |
+| `just up-openai` | Start the OpenAI-compatible proxy (port 8003) |
 | `just healthy` | Wait for Triton to be healthy (up to 60s) |
 | `just down` | Stop Triton serving container |
 | `just load <key>` | Load model into Triton |
