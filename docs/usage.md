@@ -375,6 +375,19 @@ just unload llama-3_1-8b-fp8
 # qwen2_5-coder-7b-fp8 remains loaded
 ```
 
+### Swap (reclaim VRAM)
+
+Unloading a model does not return its VRAM to the GPU: the TRT-LLM executor
+keeps it in an internal `cudaMallocAsync` pool. On a single GPU, the only
+reliable way to fully reclaim VRAM is to restart Triton:
+
+```bash
+just restart            # restart Triton, freeing all pool VRAM
+just swap <model-key>   # restart, then load the given model
+```
+
+See `specs/006-vram-swap-streaming/vram-reclaim-research.md` for details.
+
 ## Registry Status
 
 View lifecycle state of all registered models:

@@ -63,6 +63,8 @@ just down
 | `just down` | Stop Triton serving container |
 | `just load <key>` | Load model into Triton |
 | `just unload <key>` | Unload model from Triton |
+| `just restart` | Restart Triton (reclaims VRAM held by the TRT-LLM pool) |
+| `just swap <key>` | Reliable single-GPU swap: restart, then load `<key>` |
 | `just chat <key>` | Start interactive chat |
 | `just eval-latency <key> [suite]` | Run latency evaluation |
 | `just eval-throughput <key> [suite]` | Run throughput evaluation (concurrency 1/2/4) |
@@ -135,3 +137,7 @@ prompts/                 # Versioned evaluation prompt suites
 results/                 # Evaluation results (JSON)
 results/comparisons/     # Generated comparison reports (Markdown)
 ```
+
+## License
+
+[MIT](LICENSE) © Ken Hiatt
