@@ -177,3 +177,50 @@ class TestBuildVariableMap:
         build_variable_map("test-model", config, Path("/ai/trtllm"))
         captured = capsys.readouterr()
         assert "KV cache: 90% free GPU memory (fraction)" in captured.out
+
+
+class TestDecoupledStreaming:
+    """Regression tests for WI #90 — deployed configs must enable decoupled mode.
+
+    Streaming (generate_stream / OpenAI stream=true) requires the tensorrt_llm
+    component to be deployed with `decoupled: true`. The Triton 25.05 template
+    renders this from the `${decoupled_mode}` token, so the variable map must
+    set it to "true" and substitution must produce `decoupled: true`.
+    """
+
+    def _make_config(self, **overrides):
+        base = {
+            "hf_repo": "org/model",
+            "gated": False,
+            "architecture": "llama",
+            "dtype": "float16",
+            "quant": "none",
+            "max_batch_size": 4,
+            "max_input_len": 2048,
+            "max_seq_len": 4096,
+            "expected_vram_gb": 16,
+            "capabilities": ["chat"],
+        }
+        base.update(overrides)
+        return base
+
+    def test_decoupled_mode_is_true(self):
+        vmap = build_variable_map("test-model", self._make_config(), Path("/ai/trtllm"))
+        assert vmap["${decoupled_mode}"] == "true"
+
+    def test_decoupled_mode_true_for_vision(self):
+        config = self._make_config(capabilities=["vision"])
+        vmap = build_variable_map("test-model", config, Path("/ai/trtllm"))
+        assert vmap["${decoupled_mode}"] == "true"
+
+    def test_template_line_renders_decoupled_true(self):
+        # Mirrors the Triton 25.05 tensorrt_llm/config.pbtxt transaction policy.
+        template = textwrap.dedent("""\
+            model_transaction_policy {
+              decoupled: ${decoupled_mode}
+            }
+            """)
+        vmap = build_variable_map("test-model", self._make_config(), Path("/ai/trtllm"))
+        rendered = substitute_variables(template, vmap)
+        assert "decoupled: true" in rendered
+        assert "${decoupled_mode}" not in rendered
