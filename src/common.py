@@ -48,7 +48,7 @@ def resolve_trtllm_home() -> Path:
             format_error(
                 "$TRTLLM_HOME is not set",
                 hint="Export TRTLLM_HOME to the shared TRT-LLM data directory, "
-                "e.g. export TRTLLM_HOME=/ai/trtllm-poc",
+                "e.g. export TRTLLM_HOME=/srv/trtllm",
             ),
             file=sys.stderr,
         )

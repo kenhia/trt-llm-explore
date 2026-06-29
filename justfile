@@ -7,8 +7,8 @@ set dotenv-load := true
 default:
     @just --list
 
-# Default TRTLLM_HOME from environment
-trtllm_home := env("TRTLLM_HOME", "/ai/trtllm-poc")
+# TRTLLM_HOME must be set (via the environment or .env) — no personal default is assumed
+trtllm_home := env("TRTLLM_HOME")
 image := "nvcr.io/nvidia/tritonserver:25.05-trtllm-python-py3"
 
 # --- Serving ---
