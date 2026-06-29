@@ -83,7 +83,15 @@ def load_model(
                 format_error(
                     f"Insufficient VRAM: {available:.1f} GB free, "
                     f"{expected_vram_gb} GB required for {model_key}",
-                    hint="Unload any loaded models first: just unload <model-key>",
+                    hint=(
+                        "If another model is loaded, unload it first: "
+                        "just unload <model-key>. NOTE: TRT-LLM does not return "
+                        "freed VRAM to the OS on unload (cudaMallocAsync pool "
+                        "retention), so an in-place unload->load can still OOM. "
+                        "For a reliable single-GPU swap, restart the backend: "
+                        f"just swap {model_key}  (or: just restart && "
+                        f"just load {model_key})."
+                    ),
                 ),
                 file=sys.stderr,
             )

@@ -89,6 +89,24 @@ load model_key:
 unload model_key:
     uv run python -m src.triton_client unload {{model_key}}
 
+# Restart the Triton backend (reclaims VRAM held by the TRT-LLM allocator pool)
+restart:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "==> Restarting Triton (drops all loaded models)..."
+    docker compose restart triton
+    just healthy
+
+# Reliably swap to a model on a single GPU (restart to reclaim VRAM, then load)
+swap model_key:
+    #!/usr/bin/env bash
+    # Use this instead of unload+load: TRT-LLM's cudaMallocAsync pool does not
+    # return freed VRAM to the OS on unload, so unload->load can CUDA-OOM (WI #91).
+    set -euo pipefail
+    just restart
+    echo "==> Loading {{model_key}}..."
+    just load {{model_key}}
+
 # --- Chat ---
 
 # Start interactive chat session
